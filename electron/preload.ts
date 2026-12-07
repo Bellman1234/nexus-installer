@@ -1,0 +1,36 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { NexusApi } from '../src/types/index.ts'
+
+function subscribe<T>(channel: string, listener: (value: T) => void) {
+  const handler = (_event: unknown, value: T) => listener(value)
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.off(channel, handler)
+  }
+}
+
+// Only these named actions reach the interface. It never gets a command line or ipcRenderer itself.
+const api: NexusApi = {
+  getSnapshot: () => ipcRenderer.invoke('nexus:snapshot'),
+  checkWinget: () => ipcRenderer.invoke('nexus:check-winget'),
+  detectInstalled: () => ipcRenderer.invoke('nexus:detect-installed'),
+  checkUpdates: () => ipcRenderer.invoke('nexus:check-updates'),
+  install: (ids) => ipcRenderer.invoke('nexus:install', ids),
+  listPrograms: () => ipcRenderer.invoke('nexus:list-programs'),
+  uninstall: (ids) => ipcRenderer.invoke('nexus:uninstall', ids),
+  removeLeftovers: (paths) => ipcRenderer.invoke('nexus:remove-leftovers', paths),
+  stopQueue: () => ipcRenderer.invoke('nexus:stop-queue'),
+  skipCurrent: () => ipcRenderer.invoke('nexus:skip-current'),
+  checkNexusUpdate: (automatic) => ipcRenderer.invoke('nexus:check-nexus-update', automatic),
+  skipNexusUpdate: (version) => ipcRenderer.invoke('nexus:skip-nexus-update', version),
+  installNexusUpdate: () => ipcRenderer.invoke('nexus:install-nexus-update'),
+  saveSettings: (patch) => ipcRenderer.invoke('nexus:save-settings', patch),
+  chooseLogDir: () => ipcRenderer.invoke('nexus:choose-log-dir'),
+  openLogDir: () => ipcRenderer.invoke('nexus:open-log-dir'),
+  openLink: (link) => ipcRenderer.invoke('nexus:open-link', link),
+  onQueue: (listener) => subscribe('nexus:queue', listener),
+  onLog: (listener) => subscribe('nexus:log', listener),
+  onNexusUpdateProgress: (listener) => subscribe('nexus:update-progress', listener),
+}
+
+contextBridge.exposeInMainWorld('nexus', api)

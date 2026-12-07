@@ -1,0 +1,362 @@
+import { mkdirSync } from 'node:fs'
+import { access, readdir } from 'node:fs/promises'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
+import type { NexusUpdate, Program, QueueState, Settings, Snapshot } from '../src/types/index.ts'
+import { checkUpdates, detectInstalled } from './services/detection.ts'
+import { installApplication } from './services/installer.ts'
+import { findLeftovers } from './services/leftovers.ts'
+import {
+  isProtected, readPrograms, resolvePrograms, uninstallProgram, type ProgramEntry,
+} from './services/programs.ts'
+import { Queue, resolveApplications } from './services/queue.ts'
+import { createLog, loadStored, saveStored } from './services/storage.ts'
+import {
+  cleanUpAfterUpdate, downloadUpdate, findUpdate, repository, swapAfterExit, type Release,
+} from './services/updater.ts'
+import { wingetVersion } from './services/winget.ts'
+
+const devUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL
+const indexFile = path.join(import.meta.dirname, '../dist/index.html')
+const appUserModelId = 'com.nexus.installer'
+// NEXUS-Installer.exe unpacks to a temporary folder and runs from there, so Windows must start the file itself.
+const portableFile = process.env.PORTABLE_EXECUTABLE_FILE
+const startupFile = portableFile ?? process.execPath
+
+const links: Record<string, string> = {
+  'winget-store': 'ms-windows-store://pdp/?productid=9NBLGGH4NNS1',
+  'winget-docs': 'https://learn.microsoft.com/windows/package-manager/winget/',
+  'nexus-releases': `https://github.com/${repository}/releases/latest`,
+}
+
+let win: BrowserWindow | null = null
+
+app.setAppUserModelId(appUserModelId)
+// Installers inherit this folder. Left in the temporary one, they would stop it from being deleted on exit.
+process.chdir(app.getPath('home'))
+// A second copy could start a second queue, so it hands over to the first one.
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', () => {
+    if (win?.isMinimized()) win.restore()
+    win?.focus()
+  })
+  app.whenReady().then(start)
+  app.on('window-all-closed', () => app.quit())
+} else {
+  app.quit()
+}
+
+function start() {
+  const storeFile = path.join(app.getPath('userData'), 'settings.json')
+  let stored = loadStored(storeFile, {
+    theme: 'dark',
+    updateInstead: false,
+    logDir: path.join(app.getPath('userData'), 'logs'),
+    history: [],
+    skippedVersion: '',
+  })
+  const save = (patch: Partial<typeof stored>) => {
+    stored = { ...stored, ...patch }
+    saveStored(storeFile, stored)
+  }
+  const settings = (): Settings => ({
+    theme: stored.theme,
+    updateInstead: stored.updateInstead,
+    logDir: stored.logDir,
+    startWithWindows: app.isPackaged && app.getLoginItemSettings({ path: startupFile }).openAtLogin,
+  })
+  const send = (channel: string, value: unknown) => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, value)
+  }
+
+  let writeLog: (line: string) => void = () => {}
+  const log = (text: string) => {
+    send('nexus:log', { at: Date.now(), text })
+    try {
+      writeLog(text)
+    } catch {
+      // A full disk or an unplugged log drive must not break the work itself.
+    }
+  }
+  const queue = new Queue({ onChange: (state) => send('nexus:queue', state), onLine: log })
+
+  let preparing = false
+  let updating = false
+  const refuseWhenBusy = () => {
+    if (updating) throw new Error('NEXUS is updating itself')
+    if (preparing || queue.state.running) throw new Error('NEXUS is already working. Wait until it has finished.')
+  }
+  /** Runs the checks for a new queue, then starts it in the background. Only one can exist at a time. */
+  const begin = async (kind: QueueState['kind'], prepare: () => Promise<{ names: string[]; run: () => Promise<void> }>) => {
+    refuseWhenBusy()
+    preparing = true
+    try {
+      const { names, run } = await prepare()
+      try {
+        writeLog = createLog(stored.logDir, kind)
+      } catch {
+        throw new Error('NEXUS cannot write to the log folder. Choose another one in Settings.')
+      }
+      log(`NEXUS Installer ${app.getVersion()}, ${kind}: ${names.join(', ')}`)
+      void run()
+    } finally {
+      preparing = false
+    }
+  }
+
+  handle('nexus:install', (ids) => {
+    const apps = resolveApplications(ids)
+    // Fixed here, so changing the setting cannot alter what was confirmed.
+    const { updateInstead } = stored
+    return begin('install', async () => {
+      // A fresh check, because the PC may have changed since the interface last looked.
+      const installed = await detectInstalled()
+      return {
+        names: apps.map(({ name }) => name),
+        run: () =>
+          queue.run('install', apps, async (application, hooks) => {
+            const outcome = await installApplication(application, installed[application.id], updateInstead, hooks)
+            if (outcome.status === 'success') {
+              const others = stored.history.filter((entry) => entry.id !== application.id)
+              save({ history: [{ id: application.id, at: Date.now() }, ...others].slice(0, 20) })
+            }
+            return outcome
+          }),
+      }
+    })
+  })
+
+  handle('nexus:list-programs', async () => {
+    const programs = (await readPrograms()).filter((program) => !isProtected(program))
+    programs.sort((a, b) => a.name.localeCompare(b.name))
+    return Promise.all(
+      programs.map(async (program): Promise<Program> => ({
+        id: program.id,
+        name: program.name,
+        publisher: program.publisher,
+        version: program.version || null,
+        sizeKb: program.sizeKb || null,
+        icon: await readIcon(program).catch(() => null),
+      })),
+    )
+  })
+  /** What the latest queue removed, so that leftovers can be checked again before they are moved. */
+  const removed = new Map<string, ProgramEntry>()
+  handle('nexus:uninstall', (ids) =>
+    begin('uninstall', async () => {
+      const programs = resolvePrograms(ids, await readPrograms())
+      removed.clear()
+      return {
+        names: programs.map(({ name }) => name),
+        run: () =>
+          queue.run('uninstall', programs, async (program, hooks) => {
+            const outcome = await uninstallProgram(program, hooks)
+            if (outcome.status !== 'success') return outcome
+            removed.set(program.id, program)
+            // The program is gone either way, so a failed search only means nothing is offered.
+            const leftovers = await readPrograms().then((left) => findLeftovers(program, left)).catch(() => [])
+            return { ...outcome, leftovers }
+          }),
+      }
+    }),
+  )
+  handle('nexus:remove-leftovers', async (paths) => {
+    refuseWhenBusy()
+    if (!Array.isArray(paths)) throw new Error('No files were selected')
+    preparing = true
+    try {
+      const failed: string[] = []
+      const programs = await readPrograms()
+      for (const item of queue.state.items) {
+        const program = removed.get(item.id)
+        const wanted = (item.leftovers ?? []).filter((file) => paths.includes(file))
+        if (!program || wanted.length === 0) continue
+        // Searching again means a path only counts if it would still be offered right now.
+        const current = await findLeftovers(program, programs)
+        const moved = new Set(item.leftovers!.filter((file) => !current.includes(file)))
+        for (const file of wanted.filter((file) => current.includes(file))) {
+          try {
+            await shell.trashItem(file)
+            moved.add(file)
+            log(`Moved to the Recycle Bin: ${file}`)
+          } catch {
+            failed.push(file)
+            log(`Could not be moved: ${file}`)
+          }
+        }
+        queue.updateItem(item.id, { leftovers: item.leftovers!.filter((file) => !moved.has(file)) })
+      }
+      return failed
+    } finally {
+      preparing = false
+    }
+  })
+  handle('nexus:skip-current', () => {
+    // Stopping an installer halfway could leave a broken application, so only waiting for an uninstaller can be skipped.
+    if (queue.state.kind === 'uninstall') queue.skipCurrent()
+  })
+
+  let release: Release | null = null
+  handle('nexus:check-nexus-update', async (automatic): Promise<NexusUpdate | null> => {
+    if (!portableFile) {
+      if (automatic) return null
+      throw new Error('Only the finished NEXUS-Installer.exe can update itself.')
+    }
+    try {
+      release = await findUpdate(app.getVersion())
+    } catch (error) {
+      // Being offline is nothing to bother anyone with at startup.
+      if (automatic) return null
+      throw new Error(`NEXUS could not check for a new version. ${error instanceof Error ? error.message : ''}`)
+    }
+    if (!release || (automatic && release.version === stored.skippedVersion)) return null
+    return { version: release.version, notes: release.notes }
+  })
+  handle('nexus:skip-nexus-update', (version) => {
+    if (release && version === release.version) save({ skippedVersion: release.version })
+  })
+  handle('nexus:install-nexus-update', async () => {
+    refuseWhenBusy()
+    if (!release || !portableFile) throw new Error('There is no update to install')
+    updating = true
+    try {
+      await downloadUpdate(release, portableFile, (percent) => send('nexus:update-progress', percent ?? 0))
+      await swapAfterExit(portableFile)
+      app.quit()
+    } catch (error) {
+      updating = false
+      throw error
+    }
+  })
+
+  handle('nexus:stop-queue', () => queue.stop())
+  handle('nexus:check-winget', () => wingetVersion())
+  handle('nexus:detect-installed', () => detectInstalled())
+  handle('nexus:check-updates', () => checkUpdates())
+  handle(
+    'nexus:snapshot',
+    (): Snapshot => ({
+      version: app.getVersion(),
+      settings: settings(),
+      canStartWithWindows: app.isPackaged,
+      history: stored.history,
+      queue: queue.state,
+    }),
+  )
+  handle('nexus:save-settings', (patch) => {
+    const { theme, updateInstead, startWithWindows } = (patch ?? {}) as Partial<Settings>
+    if (theme === 'dark' || theme === 'light') {
+      save({ theme })
+      applyTheme(theme)
+    }
+    if (typeof updateInstead === 'boolean') save({ updateInstead })
+    if (typeof startWithWindows === 'boolean' && app.isPackaged) {
+      app.setLoginItemSettings({ openAtLogin: startWithWindows, path: startupFile })
+    }
+    return settings()
+  })
+  handle('nexus:choose-log-dir', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
+      title: 'Choose where NEXUS keeps its logs',
+      defaultPath: stored.logDir,
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (!canceled && filePaths[0]) save({ logDir: filePaths[0] })
+    return settings()
+  })
+  handle('nexus:open-log-dir', async () => {
+    mkdirSync(stored.logDir, { recursive: true })
+    const problem = await shell.openPath(stored.logDir)
+    if (problem) throw new Error(problem)
+  })
+  handle('nexus:open-link', (link) => {
+    if (typeof link === 'string' && Object.hasOwn(links, link)) return shell.openExternal(links[link])
+  })
+
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+  nativeTheme.themeSource = stored.theme
+  if (portableFile) void cleanUpAfterUpdate(portableFile)
+  createWindow(() => queue.state.running || preparing)
+}
+
+/** A program's icon as image data. */
+async function readIcon(program: ProgramEntry): Promise<string | null> {
+  const file = program.icon.replaceAll('"', '').replace(/,\s*-?\d+$/, '').trim()
+  if (!/^[a-z]:\\/i.test(file)) return null
+  const read = (picture: string) => {
+    const image = nativeImage.createFromPath(picture)
+    return image.isEmpty() ? null : image.resize({ width: 48 }).toDataURL()
+  }
+  if (!program.storePackage) {
+    await access(file)
+    return file.toLowerCase().endsWith('.ico') ? read(file) : (await app.getFileIcon(file, { size: 'normal' })).toDataURL()
+  }
+  // Store apps name a logo such as Logo.png, but often only have Logo.scale-200.png.
+  const { dir, name } = path.parse(file)
+  const logos = (await readdir(dir)).filter((entry) => entry.startsWith(`${name}.`) && !entry.includes('contrast'))
+  const logo = logos.find((entry) => entry.includes('scale-200')) ?? logos[0]
+  return read(path.join(dir, logo))
+}
+
+/** Registers an action that only NEXUS's own page may call. */
+function handle(channel: string, action: (argument: unknown) => unknown) {
+  ipcMain.handle(channel, (event, argument: unknown) => {
+    const url = event.senderFrame?.url ?? ''
+    const trusted = devUrl ? url.startsWith(devUrl) : url.split(/[?#]/)[0] === pathToFileURL(indexFile).href
+    if (!trusted || event.senderFrame !== win?.webContents.mainFrame) throw new Error('Request refused')
+    return action(argument)
+  })
+}
+
+function overlay() {
+  return { color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#c9ccd1' : '#3b3f45', height: 51 }
+}
+
+function applyTheme(theme: Settings['theme']) {
+  nativeTheme.themeSource = theme
+  win?.setTitleBarOverlay(overlay())
+}
+
+function createWindow(isBusy: () => boolean) {
+  win = new BrowserWindow({
+    title: 'NEXUS Installer',
+    width: 1220,
+    height: 800,
+    minWidth: 920,
+    minHeight: 600,
+    show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#131416' : '#f4f5f7',
+    icon: app.isPackaged ? undefined : path.join(import.meta.dirname, '../build/icon.png'),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlay(),
+    webPreferences: {
+      preload: path.join(import.meta.dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      devTools: !app.isPackaged,
+    },
+  })
+  win.removeMenu()
+  win.once('ready-to-show', () => win?.show())
+  win.webContents.on('will-navigate', (event) => event.preventDefault())
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.on('close', (event) => {
+    if (!isBusy()) return
+    const choice = dialog.showMessageBoxSync(win!, {
+      type: 'warning',
+      title: 'NEXUS Installer',
+      message: 'NEXUS is still working',
+      detail: 'If you close NEXUS now, what it is doing may still finish, but the rest of the queue is dropped.',
+      buttons: ['Keep NEXUS open', 'Close anyway'],
+      defaultId: 0,
+      cancelId: 0,
+    })
+    if (choice === 0) event.preventDefault()
+  })
+  win.on('closed', () => (win = null))
+
+  if (devUrl) void win.loadURL(devUrl)
+  else void win.loadFile(indexFile)
+}

@@ -1,0 +1,53 @@
+# NEXUS Installer
+
+A Windows utility where people install applications from a trusted list, and remove programs they no longer want.
+
+## Language
+
+**Application**:
+A piece of third-party software that NEXUS can install. NEXUS itself is never called an application.
+_Avoid_: package, tool
+
+**Program**:
+Software that is already on this PC, whether or not it is in the Catalog. Programs are what NEXUS uninstalls.
+
+**Protected**:
+A Program the PC may need to work, such as a driver or anything from Microsoft. NEXUS neither shows nor removes it.
+_Avoid_: locked, system app
+
+**Leftover**:
+A folder or shortcut that a Program left behind after it was uninstalled. It goes to the Recycle Bin only when a person ticks it.
+
+**Catalog**:
+The fixed, trusted list of every Application NEXUS offers. Nothing outside it can be installed.
+_Avoid_: store, library
+
+**Category**:
+One of the six groups the Catalog is divided into.
+
+**Selection**:
+The Applications or Programs a person has ticked but not yet confirmed. It starts empty.
+_Avoid_: cart, basket
+
+**Edition**:
+A variant of an Application released separately, such as Brave Nightly or a non-LTS Node.js.
+
+**Installed**:
+The Application is on this PC, or an Edition is that installing the Application would replace. An Edition that can sit beside the Application does not count.
+
+**Community Build**:
+An Application compiled and published by volunteers rather than by the project's owner.
+_Avoid_: unofficial version
+
+**Queue**:
+The confirmed Selection being worked through, one at a time. A Queue either installs or uninstalls, never both.
+_Avoid_: batch, job
+
+**Skipped**:
+A Queue result meaning nothing was changed, because the Application was already Installed, already up to date, or the person skipped it or stopped the Queue first.
+
+**Update instead**:
+The preference that makes the Queue update an Installed Application rather than mark it Skipped.
+
+**Release**:
+A published version of NEXUS itself. An update always means a newer Release when it is about NEXUS, and a newer version of an Application otherwise.
