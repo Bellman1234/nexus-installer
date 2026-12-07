@@ -1,5 +1,5 @@
 import { LoaderCircle } from 'lucide-react'
-import { applications } from '../data/applications.ts'
+import { applications, planFor } from '../data/applications.ts'
 import { useNexus } from '../hooks/useNexus.tsx'
 import type { Application } from '../types/index.ts'
 import { Dialog } from './Dialog.tsx'
@@ -7,15 +7,12 @@ import { AppLogo } from './Logos.tsx'
 
 /** Nothing is installed until the person presses the button in here. */
 export function ConfirmationDialog({ onClose }: { onClose: () => void }) {
-  const { selected, installed, updates, settings, install, starting } = useNexus()
+  const { selected, installed, updates, install, starting } = useNexus()
 
   const apps = applications.filter((app) => selected.has(app.id))
-  const isSkipped = (app: Application) => {
-    const found = installed?.[app.id]
-    return !!found && (!settings.updateInstead || !found.wingetId || !!app.direct)
-  }
+  const isSkipped = (app: Application) => planFor(app, installed?.[app.id]) === 'none'
   const plan = (app: Application) => {
-    if (isSkipped(app)) return 'Already installed, will be skipped'
+    if (isSkipped(app)) return 'Already installed, updates itself'
     if (installed?.[app.id]) return updates?.[app.id] ? `Update to ${updates[app.id]}` : 'Update if there is a newer version'
     return app.opensWindow ? 'Install, may open its own setup window' : 'Install'
   }
@@ -24,15 +21,15 @@ export function ConfirmationDialog({ onClose }: { onClose: () => void }) {
   const verb = activeApps.every((app) => installed?.[app.id])
     ? 'Update'
     : activeApps.some((app) => installed?.[app.id])
-      ? 'Install or update'
+      ? 'Install and update'
       : 'Install'
 
   return (
     <Dialog
-      title={active === 0 ? 'Nothing to install' : `${verb} ${active} ${active === 1 ? 'application' : 'applications'}?`}
+      title={active === 0 ? 'Nothing to do' : `${verb} ${active} ${active === 1 ? 'application' : 'applications'}?`}
       detail={
         active === 0
-          ? 'Everything you selected is already on this PC. To update instead of skipping, turn on "Update instead" in Settings.'
+          ? 'Everything you selected is already on this PC and updates itself.'
           : 'They are downloaded from their publishers or the Microsoft Store, and installed one at a time.'
       }
       locked={starting}

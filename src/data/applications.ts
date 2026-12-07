@@ -1,4 +1,4 @@
-import type { Application, CategoryId } from '../types/index.ts'
+import type { Application, CategoryId, InstalledInfo } from '../types/index.ts'
 
 export const categories: { id: CategoryId; name: string; description: string }[] = [
   { id: 'browsers', name: 'Browsers', description: 'Pick how you get around the web.' },
@@ -287,3 +287,9 @@ export const applications: Application[] = [
 ]
 
 export const applicationById = new Map(applications.map((app) => [app.id, app]))
+
+/** What NEXUS does with a selected application. "none" means this copy can only update itself. */
+export function planFor(app: Application, existing: InstalledInfo | undefined): 'install' | 'update' | 'none' {
+  if (!existing) return 'install'
+  return app.direct || !existing.wingetId ? 'none' : 'update'
+}

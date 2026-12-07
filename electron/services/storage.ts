@@ -3,10 +3,12 @@ import path from 'node:path'
 import { applicationById } from '../../src/data/applications.ts'
 import type { HistoryEntry, QueueState, Settings } from '../../src/types/index.ts'
 
-export interface Stored extends Pick<Settings, 'theme' | 'updateInstead' | 'logDir'> {
+export interface Stored extends Pick<Settings, 'theme' | 'logDir'> {
   history: HistoryEntry[]
   /** The version of NEXUS the person chose to skip, or an empty string. */
   skippedVersion: string
+  /** NEXUS offers its desktop shortcut only once, so a deleted one stays away. */
+  shortcutMade: boolean
 }
 
 /** Keeps only valid values, so a damaged or hand-edited file can never break startup. */
@@ -15,12 +17,12 @@ export function cleanStored(value: unknown, defaults: Stored): Stored {
   const history = Array.isArray(raw.history) ? raw.history : []
   return {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : defaults.theme,
-    updateInstead: typeof raw.updateInstead === 'boolean' ? raw.updateInstead : defaults.updateInstead,
     logDir: typeof raw.logDir === 'string' && path.isAbsolute(raw.logDir) ? raw.logDir : defaults.logDir,
     history: history
       .filter((entry) => applicationById.has(entry?.id) && typeof entry.at === 'number')
       .slice(0, 20),
     skippedVersion: typeof raw.skippedVersion === 'string' ? raw.skippedVersion : defaults.skippedVersion,
+    shortcutMade: raw.shortcutMade === true,
   }
 }
 

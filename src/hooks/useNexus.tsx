@@ -136,7 +136,7 @@ function useNexusState(snapshot: Snapshot) {
     programIcon: (id: string) => icons.current.get(id) ?? null,
     clearMarked: () => setMarked(new Set()),
     closeNexusUpdate: () => setNexusUpdate(null),
-    saveSettings: (patch: Partial<Pick<Settings, 'theme' | 'updateInstead' | 'startWithWindows'>>) =>
+    saveSettings: (patch: Partial<Pick<Settings, 'theme' | 'startWithWindows'>>) =>
       attempt(async () => setSettings(await window.nexus.saveSettings(patch))),
     chooseLogDir: () => attempt(async () => setSettings(await window.nexus.chooseLogDir())),
     checkUpdates: () => attempt(async () => setUpdates(await window.nexus.checkUpdates())),

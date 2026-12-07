@@ -1,12 +1,11 @@
-import { Download, LoaderCircle, Trash2 } from 'lucide-react'
-import { applications } from '../data/applications.ts'
+import { ArrowUpCircle, Download, LoaderCircle, Trash2 } from 'lucide-react'
+import { applications, planFor } from '../data/applications.ts'
 import { useNexus } from '../hooks/useNexus.tsx'
 import { AppLogo } from './Logos.tsx'
 
 /** Always visible at the bottom of the window. */
 export function InstallBar({ onInstall, onUninstall }: { onInstall: () => void; onUninstall: () => void }) {
-  const { selected, clearSelection, programs, marked, clearMarked, queue, view, go, winget, starting } = useNexus()
-  const ids = applications.filter((app) => selected.has(app.id)).map((app) => app.id)
+  const { selected, clearSelection, programs, marked, clearMarked, queue, view, go, winget, installed, starting } = useNexus()
 
   if (queue.running) {
     const finished = queue.items.filter((item) => ['success', 'failed', 'skipped'].includes(item.status)).length
@@ -40,18 +39,31 @@ export function InstallBar({ onInstall, onUninstall }: { onInstall: () => void; 
     )
   }
 
+  const apps = applications.filter((app) => selected.has(app.id))
+  const plans = new Set(apps.map((app) => planFor(app, installed?.[app.id])))
+  const installs = plans.has('install') || apps.length === 0
+  const updates = plans.has('update')
   return (
     <Bar>
-      {ids.length > 0 && (
+      {apps.length > 0 && (
         <span className="flex gap-1">
-          {ids.slice(0, 6).map((id) => (
+          {apps.slice(0, 6).map(({ id }) => (
             <AppLogo key={id} id={id} size={30} />
           ))}
         </span>
       )}
-      <Count amount={ids.length} noun="application" total={applications.length} onClear={clearSelection} />
-      <button className="btn-primary ml-auto" disabled={ids.length === 0 || !winget || starting} onClick={onInstall}>
-        <Download size={16} /> Install Selected
+      <Count amount={apps.length} noun="application" total={applications.length} onClear={clearSelection} />
+      {!installs && !updates && (
+        <span className="text-dim">Already installed. {apps.length === 1 ? 'It updates itself.' : 'They update themselves.'}</span>
+      )}
+      {/* Until NEXUS knows what is installed, it cannot say what the button would do. */}
+      <button
+        className="btn-primary ml-auto"
+        disabled={apps.length === 0 || (!installs && !updates) || !winget || !installed || starting}
+        onClick={onInstall}
+      >
+        {installs ? <Download size={16} /> : <ArrowUpCircle size={16} />}
+        {!installs ? 'Update Selected' : updates ? 'Install and Update' : 'Install Selected'}
       </button>
     </Bar>
   )

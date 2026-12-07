@@ -49,13 +49,6 @@ export function SettingsPage() {
       </Group>
 
       <Group title="Installation">
-        <Row title="Update instead" detail="When you select software you already have, update it. When this is off, it is skipped.">
-          <Toggle
-            label="Update instead"
-            checked={settings.updateInstead}
-            onChange={(updateInstead) => saveSettings({ updateInstead })}
-          />
-        </Row>
         <Row title="Log folder" detail={<span className="break-all select-text">{settings.logDir}</span>}>
           <button className="btn" onClick={() => attempt(() => window.nexus.openLogDir())}>
             Open
@@ -93,12 +86,8 @@ export function SettingsPage() {
               ))}
             </ul>
             <div className="mt-4 flex items-center justify-between gap-4">
-              <p className="text-[13px] text-dim">
-                {settings.updateInstead
-                  ? 'Selecting them does not start anything. You confirm first.'
-                  : 'To install these, turn on "Update instead" above.'}
-              </p>
-              <button className="btn" disabled={!settings.updateInstead} onClick={() => nexus.select(updateIds)}>
+              <p className="text-[13px] text-dim">Selecting them does not start anything. You confirm first.</p>
+              <button className="btn" onClick={() => nexus.select(updateIds)}>
                 Select these
               </button>
             </div>

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout as delay } from 'node:timers/promises'
+import { planFor } from '../../src/data/applications.ts'
 import type { Application, DirectDownload, InstalledInfo } from '../../src/types/index.ts'
 import { detectInstalled, expandEnv } from './detection.ts'
 import { runPowerShell } from './powershell.ts'
@@ -69,11 +70,9 @@ export function updateArgs(wingetId: string): string[] {
 export async function installApplication(
   app: Application,
   existing: InstalledInfo | undefined,
-  updateInstead: boolean,
   hooks: WorkHooks,
 ): Promise<Outcome> {
-  if (existing && !updateInstead) return { status: 'skipped', message: 'Already installed.' }
-  if (existing && (app.direct || !existing.wingetId)) {
+  if (planFor(app, existing) === 'none') {
     return { status: 'skipped', message: `Already installed. ${app.name} handles its own updates.` }
   }
   if (app.direct) return installDirect(app, app.direct, hooks)

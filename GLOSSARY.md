@@ -44,10 +44,10 @@ The confirmed Selection being worked through, one at a time. A Queue either inst
 _Avoid_: batch, job
 
 **Skipped**:
-A Queue result meaning nothing was changed, because the Application was already Installed, already up to date, or the person skipped it or stopped the Queue first.
+A Queue result meaning nothing was changed, because the Application was already up to date or updates itself, or the person skipped it or stopped the Queue first.
 
-**Update instead**:
-The preference that makes the Queue update an Installed Application rather than mark it Skipped.
+**Updates itself**:
+An Installed Application that NEXUS cannot update, because the Application, its own installer or the Microsoft Store does that. Selecting any other Installed Application means updating it.
 
 **Release**:
 A published version of NEXUS itself. An update always means a newer Release when it is about NEXUS, and a newer version of an Application otherwise.

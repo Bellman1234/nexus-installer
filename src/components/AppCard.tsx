@@ -1,13 +1,14 @@
 import { ArrowUpCircle, CircleCheck, Users } from 'lucide-react'
+import { planFor } from '../data/applications.ts'
 import { useNexus } from '../hooks/useNexus.tsx'
 import type { Application } from '../types/index.ts'
 import { Checkbox } from './Checkbox.tsx'
 import { AppLogo } from './Logos.tsx'
 
 export function AppCard({ app }: { app: Application }) {
-  const { selected, toggle, settings, installed } = useNexus()
+  const { selected, toggle, installed } = useNexus()
   const checked = selected.has(app.id)
-  const skips = checked && installed?.[app.id] && !settings.updateInstead
+  const updatesItself = checked && planFor(app, installed?.[app.id]) === 'none'
 
   return (
     <label
@@ -33,7 +34,7 @@ export function AppCard({ app }: { app: Application }) {
       )}
       <span id={`${app.id}-status`} className="mt-auto flex items-center justify-between gap-2 pt-3 text-xs">
         <InstallStatus id={app.id} />
-        <span className="truncate text-dim">{skips ? 'Will be skipped' : app.publisher}</span>
+        <span className="truncate text-dim">{updatesItself ? 'Updates itself' : app.publisher}</span>
       </span>
     </label>
   )

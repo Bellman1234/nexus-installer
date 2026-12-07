@@ -11,6 +11,7 @@ import {
   isProtected, readPrograms, resolvePrograms, uninstallProgram, type ProgramEntry,
 } from './services/programs.ts'
 import { Queue, resolveApplications } from './services/queue.ts'
+import { planShortcut } from './services/shortcut.ts'
 import { createLog, loadStored, saveStored } from './services/storage.ts'
 import {
   cleanUpAfterUpdate, downloadUpdate, findUpdate, repository, swapAfterExit, type Release,
@@ -51,10 +52,10 @@ function start() {
   const storeFile = path.join(app.getPath('userData'), 'settings.json')
   let stored = loadStored(storeFile, {
     theme: 'dark',
-    updateInstead: false,
     logDir: path.join(app.getPath('userData'), 'logs'),
     history: [],
     skippedVersion: '',
+    shortcutMade: false,
   })
   const save = (patch: Partial<typeof stored>) => {
     stored = { ...stored, ...patch }
@@ -62,7 +63,6 @@ function start() {
   }
   const settings = (): Settings => ({
     theme: stored.theme,
-    updateInstead: stored.updateInstead,
     logDir: stored.logDir,
     startWithWindows: app.isPackaged && app.getLoginItemSettings({ path: startupFile }).openAtLogin,
   })
@@ -107,8 +107,6 @@ function start() {
 
   handle('nexus:install', (ids) => {
     const apps = resolveApplications(ids)
-    // Fixed here, so changing the setting cannot alter what was confirmed.
-    const { updateInstead } = stored
     return begin('install', async () => {
       // A fresh check, because the PC may have changed since the interface last looked.
       const installed = await detectInstalled()
@@ -116,7 +114,7 @@ function start() {
         names: apps.map(({ name }) => name),
         run: () =>
           queue.run('install', apps, async (application, hooks) => {
-            const outcome = await installApplication(application, installed[application.id], updateInstead, hooks)
+            const outcome = await installApplication(application, installed[application.id], hooks)
             if (outcome.status === 'success') {
               const others = stored.history.filter((entry) => entry.id !== application.id)
               save({ history: [{ id: application.id, at: Date.now() }, ...others].slice(0, 20) })
@@ -245,12 +243,11 @@ function start() {
     }),
   )
   handle('nexus:save-settings', (patch) => {
-    const { theme, updateInstead, startWithWindows } = (patch ?? {}) as Partial<Settings>
+    const { theme, startWithWindows } = (patch ?? {}) as Partial<Settings>
     if (theme === 'dark' || theme === 'light') {
       save({ theme })
       applyTheme(theme)
     }
-    if (typeof updateInstead === 'boolean') save({ updateInstead })
     if (typeof startWithWindows === 'boolean' && app.isPackaged) {
       app.setLoginItemSettings({ openAtLogin: startWithWindows, path: startupFile })
     }
@@ -276,8 +273,24 @@ function start() {
 
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   nativeTheme.themeSource = stored.theme
-  if (portableFile) void cleanUpAfterUpdate(portableFile)
   createWindow(() => queue.state.running || preparing)
+  if (portableFile) {
+    void cleanUpAfterUpdate(portableFile)
+    try {
+      placeShortcut(portableFile, stored.shortcutMade)
+      if (!stored.shortcutMade) save({ shortcutMade: true })
+    } catch {
+      // NEXUS works just as well without a shortcut, and tries again next time.
+    }
+  }
+}
+
+/** Puts NEXUS on the desktop the first time, and repairs the shortcut after NEXUS was moved. */
+function placeShortcut(target: string, alreadyMade: boolean) {
+  const plan = planShortcut(app.getPath('desktop'), alreadyMade, (link) => shell.readShortcutLink(link).target)
+  if (plan && !shell.writeShortcutLink(plan.file, plan.operation, { target, cwd: path.dirname(target) })) {
+    throw new Error('Windows could not save the shortcut')
+  }
 }
 
 /** A program's icon as image data. */

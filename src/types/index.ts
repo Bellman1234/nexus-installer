@@ -81,7 +81,6 @@ export interface QueueState {
 
 export interface Settings {
   theme: 'dark' | 'light'
-  updateInstead: boolean
   logDir: string
   startWithWindows: boolean
 }
@@ -135,7 +134,7 @@ export interface NexusApi {
   skipNexusUpdate(version: string): Promise<void>
   /** Downloads the version that was last found, then restarts NEXUS. */
   installNexusUpdate(): Promise<void>
-  saveSettings(patch: Partial<Pick<Settings, 'theme' | 'updateInstead' | 'startWithWindows'>>): Promise<Settings>
+  saveSettings(patch: Partial<Pick<Settings, 'theme' | 'startWithWindows'>>): Promise<Settings>
   chooseLogDir(): Promise<Settings>
   openLogDir(): Promise<void>
   openLink(link: ExternalLink): Promise<void>

@@ -2,6 +2,11 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.2.0
+
+- NEXUS now puts a shortcut on your desktop the first time you open it.
+- Select software you already have to update it. The button now says whether it installs or updates.
+
 ## 1.1.1
 
 - Fixed: the window could go blank when you ticked something further down a list, such as LocalSend on the Uninstall page.

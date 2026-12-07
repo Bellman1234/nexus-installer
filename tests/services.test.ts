@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -9,10 +9,11 @@ import { downloadUrl, explainExitCode, installApplication, installArgs } from '.
 import { findLeftovers } from '../electron/services/leftovers.ts'
 import { isProtected, resolvePrograms, uninstallCommand, type ProgramEntry } from '../electron/services/programs.ts'
 import { Queue, resolveApplications, type Outcome } from '../electron/services/queue.ts'
+import { planShortcut } from '../electron/services/shortcut.ts'
 import { cleanStored } from '../electron/services/storage.ts'
 import { isNewer, readRelease } from '../electron/services/updater.ts'
 import { createLineReader, parseUpgrade } from '../electron/services/winget.ts'
-import { applicationById, applications } from '../src/data/applications.ts'
+import { applicationById, applications, planFor } from '../src/data/applications.ts'
 import type { QueueState } from '../src/types/index.ts'
 
 const app = (id: string) => applicationById.get(id)!
@@ -72,12 +73,45 @@ test('winget output becomes clean log lines, and the download address is found i
   assert.equal(downloadUrl('Successfully verified installer hash'), null)
 })
 
-test('installed applications are skipped without running anything', async () => {
+test('selecting installed applications updates them, except those that update themselves', async () => {
   const managed = { version: '1.0', wingetId: 'Git.Git' }
-  assert.equal((await installApplication(app('git'), managed, false, noHooks)).status, 'skipped')
   const unmanaged = { version: null, wingetId: null }
-  assert.equal((await installApplication(app('claude-code'), unmanaged, true, noHooks)).status, 'skipped')
-  assert.equal((await installApplication(app('roblox'), { ...managed, wingetId: 'Roblox.Roblox' }, true, noHooks)).status, 'skipped')
+  assert.equal(planFor(app('git'), undefined), 'install')
+  assert.equal(planFor(app('git'), managed), 'update')
+  assert.equal((await installApplication(app('claude-code'), unmanaged, noHooks)).status, 'skipped')
+  assert.equal((await installApplication(app('roblox'), { ...managed, wingetId: 'Roblox.Roblox' }, noHooks)).status, 'skipped')
+})
+
+test('the desktop shortcut is made once, and repaired after NEXUS was moved', () => {
+  const desktop = mkdtempSync(path.join(os.tmpdir(), 'nexus-desktop-'))
+  // Stand-ins for real shortcuts: each file holds the path it leads to.
+  const link = (name: string, target: string) => writeFileSync(path.join(desktop, name), target)
+  const plan = (alreadyMade: boolean) =>
+    planShortcut(desktop, alreadyMade, (file) => {
+      const target = readFileSync(file, 'utf8')
+      if (!target) throw new Error('unreadable')
+      return target
+    })
+  const own = path.join(desktop, 'NEXUS Installer.lnk')
+  try {
+    link('Other.lnk', path.join(desktop, 'gone', 'other.exe'))
+    link('Broken.lnk', '')
+    assert.deepEqual(plan(false), { file: own, operation: 'create' })
+    assert.equal(plan(true), null, 'a deleted shortcut stays away')
+
+    const exe = path.join(desktop, 'NEXUS-Installer.exe')
+    writeFileSync(exe, '')
+    link('My own.lnk', exe)
+    assert.equal(plan(false), null, 'one that the person made is enough')
+
+    rmSync(exe)
+    assert.deepEqual(plan(true), { file: path.join(desktop, 'My own.lnk'), operation: 'update' })
+    rmSync(path.join(desktop, 'My own.lnk'))
+    link('NEXUS Installer.lnk', path.join(desktop, 'renamed.exe'))
+    assert.deepEqual(plan(true), { file: own, operation: 'update' })
+  } finally {
+    rmSync(desktop, { recursive: true })
+  }
 })
 
 test('winget is asked for exactly one package from the right source', () => {
@@ -126,11 +160,11 @@ test('stopping finishes the current application and skips the rest', async () =>
 })
 
 test('damaged settings fall back to safe values', () => {
-  const defaults = { theme: 'dark', updateInstead: false, logDir: 'C:\\logs', history: [], skippedVersion: '' } as const
+  const defaults = { theme: 'dark', logDir: 'C:\\logs', history: [], skippedVersion: '', shortcutMade: false } as const
   const start = { ...defaults, history: [] }
   assert.deepEqual(cleanStored(null, start), start)
   assert.deepEqual(
-    cleanStored({ theme: 'pink', updateInstead: 'yes', logDir: '..', history: [{ id: 'nope', at: 1 }, null, { id: 'git', at: 5 }] }, start),
+    cleanStored({ theme: 'pink', shortcutMade: 'yes', logDir: '..', history: [{ id: 'nope', at: 1 }, null, { id: 'git', at: 5 }] }, start),
     { ...start, history: [{ id: 'git', at: 5 }] },
   )
 })
