@@ -2,6 +2,10 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.1.1
+
+- Fixed: the window could go blank when you ticked something further down a list, such as LocalSend on the Uninstall page.
+
 ## 1.1.0
 
 - New Uninstall page: remove programs from your PC, then choose which leftover files to clean up.
