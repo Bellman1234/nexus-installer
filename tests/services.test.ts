@@ -10,6 +10,7 @@ import { findLeftovers } from '../electron/services/leftovers.ts'
 import { isProtected, resolvePrograms, uninstallCommand, type ProgramEntry } from '../electron/services/programs.ts'
 import { Queue, resolveApplications, type Outcome } from '../electron/services/queue.ts'
 import { planShortcut } from '../electron/services/shortcut.ts'
+import { createList, readList } from '../electron/services/software-list.ts'
 import { cleanStored } from '../electron/services/storage.ts'
 import { isNewer, readRelease } from '../electron/services/updater.ts'
 import { createLineReader, parseUpgrade } from '../electron/services/winget.ts'
@@ -21,7 +22,7 @@ const noHooks = { onLine() {}, onProgress() {}, onMessage() {}, signal: new Abor
 
 test('every catalog entry is unique and has a logo', () => {
   const logos = readdirSync(new URL('../src/assets/logos', import.meta.url)).map((file) => file.replace(/\.\w+$/, ''))
-  assert.equal(applications.length, 27)
+  assert.equal(applications.length, 33)
   assert.equal(applicationById.size, applications.length)
   assert.equal(new Set(applications.map(({ wingetId }) => wingetId)).size, applications.length)
   assert.deepEqual(applications.map(({ id }) => id).sort(), logos.sort())
@@ -173,6 +174,20 @@ const program = (fields: Partial<ProgramEntry>): ProgramEntry => ({
   id: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{00000000-0000-0000-0000-000000000000}',
   name: 'Example', publisher: 'Example Inc.', version: '1.0', sizeKb: 0, location: '', icon: '',
   uninstall: '"C:\\Example\\uninstall.exe"', storePackage: '', hidden: false, ...fields,
+})
+
+test('a software list holds what is on the PC, and a damaged or edited one is safe to open', () => {
+  const list = createList({ git: { version: '2.0', wingetId: 'Git.Git' } }, [
+    program({ name: 'Zoo' }), program({ name: 'Git' }), program({ name: 'Afterburner' }), program({ name: 'Zoo' }),
+    program({ name: 'Some Driver' }), program({ name: 'Paint', publisher: 'Microsoft Corporation' }),
+  ])
+  assert.deepEqual(list, { applications: ['git'], otherPrograms: ['Afterburner', 'Zoo'] })
+  assert.deepEqual(readList(`\uFEFF${JSON.stringify(list)}`), list)
+  assert.deepEqual(readList('{"applications":["git","calc.exe","git",7,"__proto__"],"otherPrograms":"x"}'), {
+    applications: ['git'],
+    otherPrograms: ['calc.exe', '__proto__'],
+  })
+  for (const bad of ['', 'not json', 'null', '[]', '{"applications":"git"}']) assert.throws(() => readList(bad), /not a NEXUS software list/)
 })
 
 test("applications that winget's full list leaves out are found in Windows' own list", () => {

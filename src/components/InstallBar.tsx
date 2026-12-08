@@ -14,7 +14,7 @@ export function InstallBar({ onInstall, onUninstall }: { onInstall: () => void; 
       <Bar>
         <LoaderCircle size={18} className="animate-spin text-accent" />
         <span className="font-medium">
-          {queue.kind === 'install' ? 'Installing' : 'Uninstalling'} {current?.name}
+          {queue.kind === 'uninstall' ? 'Uninstalling' : current?.updating ? 'Updating' : 'Installing'} {current?.name}
         </span>
         <span className="text-dim tabular-nums">
           {finished} of {queue.items.length} done

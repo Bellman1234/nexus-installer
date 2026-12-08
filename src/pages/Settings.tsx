@@ -9,6 +9,7 @@ export function SettingsPage() {
   const { settings, saveSettings, winget, updates, installed, queue, attempt } = nexus
   const updateIds = Object.keys(updates ?? {})
   const [isNewest, setIsNewest] = useState(false)
+  const [saved, setSaved] = useState<{ applications: number; others: number } | null>(null)
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -56,6 +57,27 @@ export function SettingsPage() {
           <button className="btn" onClick={nexus.chooseLogDir}>
             Change
           </button>
+        </Row>
+      </Group>
+
+      <Group title="Software list">
+        <Row
+          title="Take your software to another PC"
+          detail={
+            <span role="status">
+              {saved
+                ? `Saved ${saved.applications} NEXUS ${saved.applications === 1 ? 'application' : 'applications'} and the names of ${saved.others} other ${saved.others === 1 ? 'program' : 'programs'}.`
+                : 'Save a list of what is on this PC. Open it on another PC, or after reinstalling Windows, to select the same software.'}
+            </span>
+          }
+        >
+          <BusyButton
+            label="Save list"
+            busyLabel="Saving"
+            disabled={!winget || queue.running}
+            action={() => attempt(async () => setSaved(await window.nexus.saveList()))}
+          />
+          <BusyButton label="Open list" busyLabel="Opening" disabled={!winget || queue.running} action={nexus.openList} />
         </Row>
       </Group>
 

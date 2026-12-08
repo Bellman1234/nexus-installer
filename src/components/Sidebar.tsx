@@ -1,5 +1,6 @@
 import {
-  CodeXml, Gamepad2, Globe, LayoutDashboard, LayoutGrid, MessagesSquare, Music, Settings, Trash2, Wrench, type LucideIcon,
+  CodeXml, Gamepad2, Globe, LayoutDashboard, LayoutGrid, MessagesSquare, Music, Settings, ShieldCheck, Trash2, Wrench,
+  type LucideIcon,
 } from 'lucide-react'
 import { applications, categories } from '../data/applications.ts'
 import { useNexus, type View } from '../hooks/useNexus.tsx'
@@ -12,6 +13,7 @@ export const categoryIcons: Record<CategoryId, LucideIcon> = {
   development: CodeXml,
   games: Gamepad2,
   music: Music,
+  security: ShieldCheck,
   utilities: Wrench,
 }
 

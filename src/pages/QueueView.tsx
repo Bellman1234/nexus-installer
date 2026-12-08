@@ -16,7 +16,12 @@ export function QueueView() {
   const failed = count('failed')
   const skipped = count('skipped')
   const finished = success + failed + skipped
-  const result = installing ? `${success} installed` : `${success} uninstalled`
+  const updates = queue.items.filter((item) => item.updating)
+  const updated = updates.filter((item) => item.status === 'success').length
+  const onlyUpdates = updates.length === queue.items.length
+  const done = !installing ? 'uninstalled' : onlyUpdates ? 'updated' : 'installed'
+  const result =
+    updates.length > 0 && !onlyUpdates ? `${success - updated} installed, ${updated} updated` : `${success} ${done}`
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -24,12 +29,12 @@ export function QueueView() {
         <div role="status">
           <h1 className="font-display text-2xl font-semibold">
             {queue.running
-              ? `${installing ? 'Installing selected applications' : 'Uninstalling selected programs'}`
+              ? !installing
+                ? 'Uninstalling selected programs'
+                : `${onlyUpdates ? 'Updating' : 'Installing'} selected applications`
               : success === 0 && failed > 0
-                ? `Nothing was ${queue.kind}ed`
-                : installing
-                  ? 'Installation completed!'
-                  : 'Uninstall completed!'}
+                ? `Nothing was ${done}`
+                : `${!installing ? 'Uninstall' : onlyUpdates ? 'Update' : 'Installation'} completed!`}
           </h1>
           <p className="mt-1 text-dim tabular-nums">
             {queue.running
@@ -94,6 +99,8 @@ const states: Record<ItemStatus, { label: string; icon: typeof Clock; tone: stri
   failed: { label: 'Failed', icon: CircleX, tone: 'text-bad' },
   skipped: { label: 'Skipped', icon: CircleMinus, tone: 'text-dim' },
 }
+const updateLabels: Partial<Record<ItemStatus, string>> = { installing: 'Updating', success: 'Updated' }
+const uninstallLabels: Partial<Record<ItemStatus, string>> = { success: 'Uninstalled' }
 
 function Row({ item }: { item: QueueItem }) {
   const { queue, programIcon } = useNexus()
@@ -107,7 +114,7 @@ function Row({ item }: { item: QueueItem }) {
           <span className="truncate font-semibold">{item.name}</span>
           <span className={`flex shrink-0 items-center gap-1.5 text-[13px] font-medium tabular-nums ${tone}`}>
             <Icon size={15} className={active ? 'animate-spin' : ''} />
-            {item.status === 'success' && queue.kind === 'uninstall' ? 'Uninstalled' : label}
+            {(item.updating ? updateLabels : queue.kind === 'uninstall' ? uninstallLabels : {})[item.status] ?? label}
             {item.percent !== null && ` ${item.percent}%`}
           </span>
         </div>

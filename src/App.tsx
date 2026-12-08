@@ -2,6 +2,7 @@ import { CircleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmationDialog } from './components/ConfirmationDialog.tsx'
 import { InstallBar } from './components/InstallBar.tsx'
+import { ListDialog } from './components/ListDialog.tsx'
 import { SearchBar } from './components/SearchBar.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { UninstallDialog } from './components/UninstallDialog.tsx'
@@ -14,7 +15,7 @@ import { SettingsPage } from './pages/Settings.tsx'
 import { Uninstall } from './pages/Uninstall.tsx'
 
 export function App() {
-  const { view, query, winget, error, dismissError, go, nexusUpdate } = useNexus()
+  const { view, query, winget, error, dismissError, go, nexusUpdate, openedList } = useNexus()
   const [confirming, setConfirming] = useState<'install' | 'uninstall'>()
   // The Uninstall page filters its own list instead.
   const searching = query.trim() !== '' && view !== 'uninstall'
@@ -60,6 +61,7 @@ export function App() {
       {confirming === 'install' && <ConfirmationDialog onClose={() => setConfirming(undefined)} />}
       {confirming === 'uninstall' && <UninstallDialog onClose={() => setConfirming(undefined)} />}
       {nexusUpdate && <UpdateDialog />}
+      {openedList && <ListDialog list={openedList} />}
     </div>
   )
 }

@@ -2,6 +2,13 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.3.0
+
+- Save a list of the software on your PC in Settings, and open it on another PC or after reinstalling Windows.
+- New Security & Privacy category with Bitwarden and Proton VPN.
+- New in Utilities: LocalSend, OBS Studio, ShareX and VLC media player.
+- NEXUS now says "Updating" when it updates software you already have.
+
 ## 1.2.0
 
 - NEXUS now puts a shortcut on your desktop the first time you open it.

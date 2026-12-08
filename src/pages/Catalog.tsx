@@ -8,8 +8,9 @@ const filters = ['All', 'Installed', 'Not installed', 'Selected'] as const
 
 /** One category, or every category when none is given. Searching always covers every category. */
 export function Catalog({ category }: { category?: CategoryId }) {
-  const { query, installed, selected } = useNexus()
-  const [filter, setFilter] = useState<(typeof filters)[number]>('All')
+  const { query, installed, selected, openedList } = useNexus()
+  // Opening a software list leads here, to look through what it selected.
+  const [filter, setFilter] = useState<(typeof filters)[number]>(openedList ? 'Selected' : 'All')
   const search = query.trim().toLowerCase()
 
   const passes = (app: Application, name: (typeof filters)[number]) =>

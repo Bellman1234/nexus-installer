@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type {
-  CategoryId, HistoryEntry, InstalledMap, LogEntry, NexusApi, NexusUpdate, Program, QueueState, Settings, Snapshot,
+  CategoryId, HistoryEntry, InstalledMap, LogEntry, NexusApi, NexusUpdate, OpenedList, Program, QueueState, Settings, Snapshot,
 } from '../types/index.ts'
 
 declare global {
@@ -32,6 +32,8 @@ function useNexusState(snapshot: Snapshot) {
   const [programs, setPrograms] = useState<Program[]>()
   const [loadingPrograms, setLoadingPrograms] = useState(false)
   const [nexusUpdate, setNexusUpdate] = useState<NexusUpdate | null>(null)
+  /** The software list that was just opened, while its dialog shows. */
+  const [openedList, setOpenedList] = useState<OpenedList | null>(null)
   const [settings, setSettings] = useState(snapshot.settings)
   const [history, setHistory] = useState<HistoryEntry[]>(snapshot.history)
   const [queue, setQueue] = useState<QueueState>(snapshot.queue)
@@ -122,7 +124,7 @@ function useNexusState(snapshot: Snapshot) {
     version: snapshot.version,
     canStartWithWindows: snapshot.canStartWithWindows,
     view, query, selected, settings, history, queue, logs, winget, installed, updates, starting, error,
-    marked, programs, loadingPrograms, nexusUpdate,
+    marked, programs, loadingPrograms, nexusUpdate, openedList,
     setQuery, refresh, attempt, loadPrograms,
     dismissError: () => setError(undefined),
     go(next: View) {
@@ -136,6 +138,17 @@ function useNexusState(snapshot: Snapshot) {
     programIcon: (id: string) => icons.current.get(id) ?? null,
     clearMarked: () => setMarked(new Set()),
     closeNexusUpdate: () => setNexusUpdate(null),
+    /** Selects what is missing on this PC. */
+    openList: () =>
+      attempt(async () => {
+        const list = await window.nexus.openList()
+        setOpenedList(list)
+        if (!list?.missing.length) return
+        setSelected((current) => new Set([...current, ...list.missing]))
+        setQuery('')
+        setView('all')
+      }),
+    closeList: () => setOpenedList(null),
     saveSettings: (patch: Partial<Pick<Settings, 'theme' | 'startWithWindows'>>) =>
       attempt(async () => setSettings(await window.nexus.saveSettings(patch))),
     chooseLogDir: () => attempt(async () => setSettings(await window.nexus.chooseLogDir())),

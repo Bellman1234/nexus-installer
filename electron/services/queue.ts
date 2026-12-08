@@ -41,7 +41,7 @@ export class Queue {
     this.options = options
   }
 
-  async run<T extends { id: string; name: string }>(
+  async run<T extends Pick<QueueItem, 'id' | 'name' | 'updating'>>(
     kind: QueueState['kind'],
     targets: T[],
     work: (target: T, hooks: WorkHooks) => Promise<Outcome>,
@@ -51,7 +51,7 @@ export class Queue {
       kind,
       running: true,
       stopping: false,
-      items: targets.map(({ id, name }) => ({ id, name, status: 'waiting', percent: null })),
+      items: targets.map(({ id, name, updating }) => ({ id, name, updating, status: 'waiting', percent: null })),
     })
     const { onLine } = this.options
     for (const target of targets) {

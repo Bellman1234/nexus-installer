@@ -1,9 +1,10 @@
 import { mkdirSync } from 'node:fs'
-import { access, readdir } from 'node:fs/promises'
+import { access, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
-import type { NexusUpdate, Program, QueueState, Settings, Snapshot } from '../src/types/index.ts'
+import { planFor } from '../src/data/applications.ts'
+import type { NexusUpdate, OpenedList, Program, QueueState, Settings, Snapshot } from '../src/types/index.ts'
 import { checkUpdates, detectInstalled } from './services/detection.ts'
 import { installApplication } from './services/installer.ts'
 import { findLeftovers } from './services/leftovers.ts'
@@ -12,6 +13,7 @@ import {
 } from './services/programs.ts'
 import { Queue, resolveApplications } from './services/queue.ts'
 import { planShortcut } from './services/shortcut.ts'
+import { createList, readList } from './services/software-list.ts'
 import { createLog, loadStored, saveStored } from './services/storage.ts'
 import {
   cleanUpAfterUpdate, downloadUpdate, findUpdate, repository, swapAfterExit, type Release,
@@ -110,10 +112,11 @@ function start() {
     return begin('install', async () => {
       // A fresh check, because the PC may have changed since the interface last looked.
       const installed = await detectInstalled()
+      const targets = apps.map((app) => ({ ...app, updating: planFor(app, installed[app.id]) === 'update' }))
       return {
         names: apps.map(({ name }) => name),
         run: () =>
-          queue.run('install', apps, async (application, hooks) => {
+          queue.run('install', targets, async (application, hooks) => {
             const outcome = await installApplication(application, installed[application.id], hooks)
             if (outcome.status === 'success') {
               const others = stored.history.filter((entry) => entry.id !== application.id)
@@ -261,6 +264,36 @@ function start() {
     })
     if (!canceled && filePaths[0]) save({ logDir: filePaths[0] })
     return settings()
+  })
+  const listFile = { filters: [{ name: 'NEXUS software list', extensions: ['json'] }] }
+  handle('nexus:save-list', async () => {
+    const { canceled, filePath } = await dialog.showSaveDialog(win!, {
+      ...listFile,
+      title: 'Save your software list',
+      defaultPath: path.join(app.getPath('documents'), 'NEXUS software list.json'),
+    })
+    if (canceled) return null
+    const [installed, programs] = await Promise.all([detectInstalled(), readPrograms()])
+    const list = createList(installed, programs)
+    await writeFile(filePath, JSON.stringify(list, null, 2)).catch(() => {
+      throw new Error('NEXUS could not save the list there. Choose another folder.')
+    })
+    return { applications: list.applications.length, others: list.otherPrograms.length }
+  })
+  handle('nexus:open-list', async (): Promise<OpenedList | null> => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win!, { ...listFile, title: 'Open a software list' })
+    if (canceled) return null
+    const text = await readFile(filePaths[0], 'utf8').catch(() => {
+      throw new Error('NEXUS could not read that file')
+    })
+    const list = readList(text)
+    const [installed, programs] = await Promise.all([detectInstalled(), readPrograms()])
+    const missing = list.applications.filter((id) => !installed[id])
+    return {
+      missing,
+      alreadyHere: list.applications.length - missing.length,
+      others: list.otherPrograms.filter((name) => !programs.some((program) => program.name === name)),
+    }
   })
   handle('nexus:open-log-dir', async () => {
     mkdirSync(stored.logDir, { recursive: true })

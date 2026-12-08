@@ -23,11 +23,15 @@ The fixed, trusted list of every Application NEXUS offers. Nothing outside it ca
 _Avoid_: store, library
 
 **Category**:
-One of the six groups the Catalog is divided into.
+One of the groups the Catalog is divided into.
 
 **Selection**:
 The Applications or Programs a person has ticked but not yet confirmed. It starts empty.
 _Avoid_: cart, basket
+
+**Software list**:
+A file that says which Applications are Installed on a PC, and names its other Programs. Opening it selects the Applications that are missing.
+_Avoid_: backup, profile, export
 
 **Edition**:
 A variant of an Application released separately, such as Brave Nightly or a non-LTS Node.js.

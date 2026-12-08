@@ -1,4 +1,4 @@
-export type CategoryId = 'browsers' | 'communications' | 'development' | 'games' | 'music' | 'utilities'
+export type CategoryId = 'browsers' | 'communications' | 'development' | 'games' | 'music' | 'security' | 'utilities'
 
 /** For an application whose winget package does not really install it. */
 export interface DirectDownload {
@@ -64,6 +64,8 @@ export type ItemStatus = 'waiting' | 'downloading' | 'installing' | 'uninstallin
 export interface QueueItem {
   id: string
   name: string
+  /** The application is already on this PC, so this is an update. */
+  updating?: boolean
   status: ItemStatus
   /** Real download percentage, or null when it is unknown. */
   percent: number | null
@@ -110,6 +112,15 @@ export interface NexusUpdate {
   notes: string[]
 }
 
+/** What a software list holds, compared with this PC. */
+export interface OpenedList {
+  /** Ids of the applications that are not on this PC. */
+  missing: string[]
+  alreadyHere: number
+  /** Names of programs that are not in the catalog. */
+  others: string[]
+}
+
 export type ExternalLink = 'winget-store' | 'winget-docs' | 'nexus-releases'
 
 /** Everything the interface can ask the main process to do. */
@@ -136,6 +147,10 @@ export interface NexusApi {
   installNexusUpdate(): Promise<void>
   saveSettings(patch: Partial<Pick<Settings, 'theme' | 'startWithWindows'>>): Promise<Settings>
   chooseLogDir(): Promise<Settings>
+  /** Asks where, then saves what is on this PC. Resolves to the number of each, or null when the person cancels. */
+  saveList(): Promise<{ applications: number; others: number } | null>
+  /** Asks which file. Resolves to null when the person cancels. */
+  openList(): Promise<OpenedList | null>
   openLogDir(): Promise<void>
   openLink(link: ExternalLink): Promise<void>
   onQueue(listener: (queue: QueueState) => void): () => void
