@@ -2,6 +2,10 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.3.1
+
+- Fixed: TeamSpeak got stuck while downloading and never installed.
+
 ## 1.3.0
 
 - Save a list of the software on your PC in Settings, and open it on another PC or after reinstalling Windows.

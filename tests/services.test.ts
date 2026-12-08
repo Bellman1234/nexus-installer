@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { addFromPrograms, matchInstalled } from '../electron/services/detection.ts'
-import { downloadUrl, explainExitCode, installApplication, installArgs } from '../electron/services/installer.ts'
+import { downloadUrl, explainExitCode, installApplication, installArgs, parseInstaller } from '../electron/services/installer.ts'
 import { findLeftovers } from '../electron/services/leftovers.ts'
 import { isProtected, resolvePrograms, uninstallCommand, type ProgramEntry } from '../electron/services/programs.ts'
 import { Queue, resolveApplications, type Outcome } from '../electron/services/queue.ts'
@@ -72,6 +72,22 @@ test('winget output becomes clean log lines, and the download address is found i
   assert.equal(downloadUrl('Download wird ausgeführt https://example.com/a.msi'), 'https://example.com/a.msi')
   assert.equal(downloadUrl('License Url: https://example.com/license'), null)
   assert.equal(downloadUrl('Successfully verified installer hash'), null)
+})
+
+test('the installer is found in what winget shows, in any language', () => {
+  const sha256 = 'eab9e0c1a7134643e5f7116b7e0e58faffb20d6db528f8b333d2c2b5d1ab68ae'
+  const url = 'https://files.example.com/3.6.2/Client.exe'
+  const show = (labels: string[], version = '3.6.2') =>
+    [
+      'Found TeamSpeak 3 Client [A.B]', `${labels[0]} ${version}`, 'Homepage: https://example.com/', 'Installer:',
+      `  ${labels[1]} ${url}`, `  ${labels[2]} ${sha256}`, '',
+    ].join('\r\n')
+  const english = ['Version:', 'Installer Url:', 'Installer SHA256:']
+  assert.deepEqual(parseInstaller(show(english)), { version: '3.6.2', url, sha256 })
+  assert.deepEqual(parseInstaller(show(['版本：', '安装程序 URL：', '安装程序 SHA256：'])), { version: '3.6.2', url, sha256 })
+  assert.equal(parseInstaller('No package found matching input criteria.'), null)
+  // The version becomes part of a folder name.
+  assert.equal(parseInstaller(show(english, '..\\..\\elsewhere')), null)
 })
 
 test('selecting installed applications updates them, except those that update themselves', async () => {

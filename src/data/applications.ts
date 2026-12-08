@@ -94,6 +94,7 @@ export const applications: Application[] = [
     category: 'communications',
     wingetId: 'TeamSpeakSystems.TeamSpeakClient',
     displayName: /^TeamSpeak 3 Client$/,
+    fetchFirst: true,
   },
   {
     id: 'claude',

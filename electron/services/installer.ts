@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
-import { createWriteStream } from 'node:fs'
-import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -79,6 +80,7 @@ export async function installApplication(
 
   // The Store downloads and installs in one step, without saying which it is doing.
   hooks.onProgress(app.source === 'msstore' ? 'installing' : 'downloading', null)
+  if (app.fetchFirst) await fetchForWinget(existing?.wingetId ?? app.wingetId, existing?.version, hooks)
   let stopWatching: (() => void) | undefined
   try {
     const { code } = await runWinget(existing?.wingetId ? updateArgs(existing.wingetId) : installArgs(app), (line) => {
@@ -100,6 +102,44 @@ export async function installApplication(
   } finally {
     stopWatching?.()
   }
+}
+
+/**
+ * Downloads an installer in one request and leaves it where winget looks before it downloads anything.
+ * winget then checks and runs the file as usual.
+ */
+async function fetchForWinget(wingetId: string, installedVersion: string | null | undefined, hooks: WorkHooks): Promise<void> {
+  const { output } = await runWinget([
+    'show', '--id', wingetId, '--exact', '--source', 'winget', '--disable-interactivity', '--accept-source-agreements',
+  ])
+  const installer = parseInstaller(output)
+  if (!installer) throw new Error('winget could not find the download. Try again later.')
+  if (installer.version === installedVersion) return
+
+  hooks.onLine(`Downloading ${installer.url}`)
+  const dir = path.join(os.tmpdir(), 'WinGet', `${wingetId}.${installer.version}`)
+  const file = path.join(dir, installer.sha256)
+  await mkdir(dir, { recursive: true })
+  const response = await fetch(installer.url)
+  if (response.status === 429) {
+    await response.body?.cancel()
+    throw new Error('The download server is limiting this connection. Wait a few minutes, then retry.')
+  }
+  await saveDownload(response, file, (percent) => hooks.onProgress('downloading', percent))
+  const hash = createHash('sha256')
+  await pipeline(createReadStream(file), hash)
+  if (hash.digest('hex') !== installer.sha256) {
+    await rm(file, { force: true })
+    throw new Error(outcomes[0x8a150011].message)
+  }
+  hooks.onProgress('installing', null)
+}
+
+/** Reads `winget show` by position and shape, because its labels follow the Windows language. */
+export function parseInstaller(output: string): { version: string; url: string; sha256: string } | null {
+  const version = /\]\s*\n[^:：\n]+[:：]\s*([\w.+-]+)\s*\n/.exec(output)?.[1]
+  const file = /(https:\/\/\S+)\s*\n[^\n]*\b([0-9a-f]{64})\b/i.exec(output)
+  return version && file ? { version, url: file[1], sha256: file[2].toLowerCase() } : null
 }
 
 /** Picks the address out of winget's "Downloading <address>" line, whatever the Windows language. */

@@ -38,6 +38,8 @@ export interface Application {
   /** Set on a Community Build: who it does not come from. */
   communityBuild?: string
   direct?: DirectDownload
+  /** NEXUS downloads the file for winget, because the server blocks the many small requests that winget's download makes. */
+  fetchFirst?: boolean
 }
 
 export interface InstalledInfo {
