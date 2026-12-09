@@ -19,6 +19,7 @@ const api: NexusApi = {
   listPrograms: () => ipcRenderer.invoke('nexus:list-programs'),
   uninstall: (ids) => ipcRenderer.invoke('nexus:uninstall', ids),
   removeLeftovers: (paths) => ipcRenderer.invoke('nexus:remove-leftovers', paths),
+  removeFromList: (id) => ipcRenderer.invoke('nexus:remove-from-list', id),
   stopQueue: () => ipcRenderer.invoke('nexus:stop-queue'),
   skipCurrent: () => ipcRenderer.invoke('nexus:skip-current'),
   checkNexusUpdate: (automatic) => ipcRenderer.invoke('nexus:check-nexus-update', automatic),

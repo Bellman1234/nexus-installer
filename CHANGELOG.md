@@ -2,6 +2,15 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.4.0
+
+- Faster: the next application downloads while the current one installs.
+- A download that stops is now given up after two minutes, and the rest of the queue carries on.
+- Programs whose uninstaller is gone can be removed from the list on the Uninstall page.
+- Sort the Uninstall page by size.
+- New in Security & Privacy: KeePassXC, Malwarebytes and VeraCrypt.
+- Chromium is no longer offered, so every application now comes from its own publisher or the Microsoft Store.
+
 ## 1.3.1
 
 - Fixed: TeamSpeak got stuck while downloading and never installed.

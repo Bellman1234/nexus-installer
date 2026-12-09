@@ -173,6 +173,29 @@ while ($true) {
 }
 `
 
+/** A Broken program: Windows lists it, but the uninstaller it names is gone. */
+export async function isBroken(program: ProgramEntry): Promise<boolean> {
+  const command = uninstallCommand(program)
+  return !!command && !(await access(command.file).then(() => true, () => false))
+}
+
+const removeEntryScript = `
+reg.exe export $env:NEXUS_KEY $env:NEXUS_COPY /y | Out-Null
+if ($LASTEXITCODE) { throw 'NEXUS could not save a copy of it, so nothing was removed.' }
+$options = @{ FilePath = 'reg.exe'; ArgumentList = "delete \`"$env:NEXUS_KEY\`" /f"; Wait = $true; WindowStyle = 'Hidden' }
+if ($env:NEXUS_KEY -like 'HKEY_LOCAL_MACHINE\\*') { $options.Verb = 'RunAs' }
+try { Start-Process @options } catch { }
+if (Test-Path -LiteralPath "Registry::$env:NEXUS_KEY") { throw 'Windows did not let NEXUS remove it, or permission was declined.' }
+`
+
+/** Takes a program off Windows' list. The copy it saves first puts it back when opened. */
+export async function removeFromList(program: ProgramEntry, copy: string): Promise<void> {
+  if (!/^HKEY_(LOCAL_MACHINE|CURRENT_USER)\\SOFTWARE\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Uninstall\\[^\\"]+$/i.test(program.id)) {
+    throw new Error('NEXUS only removes entries from Windows\' list of programs')
+  }
+  await runPowerShell(removeEntryScript, { NEXUS_KEY: program.id, NEXUS_COPY: copy })
+}
+
 /** Removes one program with its own uninstaller, and waits until Windows no longer lists it. */
 export async function uninstallProgram(program: ProgramEntry, hooks: WorkHooks): Promise<Outcome> {
   hooks.onProgress('uninstalling', null)
@@ -182,8 +205,9 @@ export async function uninstallProgram(program: ProgramEntry, hooks: WorkHooks):
   }
   const command = uninstallCommand(program)
   if (!command) return { status: 'failed', message: 'NEXUS does not recognize the way this program is removed.' }
-  const exists = await access(command.file).then(() => true, () => false)
-  if (!exists) return { status: 'failed', message: 'Its uninstaller is missing. Reinstall the program, then try again.' }
+  if (await isBroken(program)) {
+    return { status: 'failed', message: 'Its uninstaller is missing, so NEXUS can only remove it from the list.', broken: true }
+  }
 
   hooks.onLine(`Starting ${command.file} ${command.args}`)
   if (command.launcher) hooks.onMessage('Finish in the launcher that opened.')

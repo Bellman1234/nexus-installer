@@ -5,6 +5,7 @@ export interface Outcome {
   status: 'success' | 'failed' | 'skipped'
   message?: string
   leftovers?: string[]
+  broken?: boolean
 }
 
 export interface WorkHooks {
@@ -45,6 +46,8 @@ export class Queue {
     kind: QueueState['kind'],
     targets: T[],
     work: (target: T, hooks: WorkHooks) => Promise<Outcome>,
+    /** Gets one ready, such as by downloading it. Runs for the next one while the current one works. An outcome ends it. */
+    prepare?: (target: T, hooks: WorkHooks) => Promise<Outcome | null>,
   ): Promise<void> {
     if (this.state.running) throw new Error('NEXUS is already working')
     this.update({
@@ -54,7 +57,8 @@ export class Queue {
       items: targets.map(({ id, name, updating }) => ({ id, name, updating, status: 'waiting', percent: null })),
     })
     const { onLine } = this.options
-    for (const target of targets) {
+    let ahead: Promise<Outcome | null> | undefined
+    for (const [index, target] of targets.entries()) {
       const { id, name } = target
       if (this.state.stopping) {
         this.updateItem(id, { status: 'skipped', message: 'You stopped the queue before this one.' })
@@ -62,21 +66,48 @@ export class Queue {
       }
       onLine(`--- ${name} ---`)
       this.current = new AbortController()
+      const hooks: WorkHooks = {
+        onLine,
+        onProgress: (status, percent) => this.updateItem(id, { status, percent }),
+        onMessage: (message) => this.updateItem(id, { message }),
+        signal: this.current.signal,
+      }
       let outcome: Outcome
       try {
-        outcome = await work(target, {
-          onLine,
-          onProgress: (status, percent) => this.updateItem(id, { status, percent }),
-          onMessage: (message) => this.updateItem(id, { message }),
-          signal: this.current.signal,
-        })
+        const ready = await (ahead ?? prepare?.(target, hooks))
+        ahead = this.prepareAhead(targets[index + 1], prepare)
+        outcome = ready ?? (await work(target, hooks))
       } catch (error) {
         outcome = { status: 'failed', message: error instanceof Error ? error.message : String(error) }
       }
       onLine(`${name}: ${outcome.status}${outcome.message ? `. ${outcome.message}` : ''}`)
       this.updateItem(id, { percent: null, message: undefined, ...outcome })
     }
+    // A download that began before the queue was stopped has to end before what it saved can be cleaned up.
+    await ahead?.catch(() => null)
     this.update({ ...this.state, running: false, stopping: false })
+  }
+
+  /** Starts getting the next one ready while the current one works. Its progress shows on its own row. */
+  private prepareAhead<T extends Pick<QueueItem, 'id' | 'name'>>(
+    target: T | undefined,
+    prepare: ((target: T, hooks: WorkHooks) => Promise<Outcome | null>) | undefined,
+  ): Promise<Outcome | null> | undefined {
+    if (!target || !prepare || this.state.stopping) return undefined
+    const show = (patch: Partial<QueueItem>) => {
+      const status = this.state.items.find((item) => item.id === target.id)?.status
+      if (status === 'waiting' || status === 'downloading') this.updateItem(target.id, patch)
+    }
+    const hooks: WorkHooks = {
+      onLine: (line) => this.options.onLine(`${target.name}: ${line}`),
+      onProgress: (status, percent) => show({ status, percent }),
+      onMessage() {},
+      signal: new AbortController().signal,
+    }
+    // If it fails here, the work itself downloads it.
+    return prepare(target, hooks)
+      .catch(() => null)
+      .finally(() => show({ status: 'waiting', percent: null }))
   }
 
   /** Lets the current item finish, then skips the rest. */

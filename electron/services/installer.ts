@@ -4,7 +4,9 @@ import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import type { ReadableStream } from 'node:stream/web'
 import { setTimeout as delay } from 'node:timers/promises'
 import { planFor } from '../../src/data/applications.ts'
 import type { Application, DirectDownload, InstalledInfo } from '../../src/types/index.ts'
@@ -68,6 +70,13 @@ export function updateArgs(wingetId: string): string[] {
   ]
 }
 
+/** How long a download may go without a single new byte before NEXUS gives up on it. */
+export const stallMs = 120_000
+const stalled = 'The download stopped. Use Retry Failed to try again.'
+
+/** Installers NEXUS downloaded for winget, by application. winget deletes each one after installing it. */
+const fetched = new Map<string, string>()
+
 export async function installApplication(
   app: Application,
   existing: InstalledInfo | undefined,
@@ -79,8 +88,8 @@ export async function installApplication(
   if (app.direct) return installDirect(app, app.direct, hooks)
 
   // The Store downloads and installs in one step, without saying which it is doing.
-  hooks.onProgress(app.source === 'msstore' ? 'installing' : 'downloading', null)
-  if (app.fetchFirst) await fetchForWinget(existing?.wingetId ?? app.wingetId, existing?.version, hooks)
+  hooks.onProgress(app.source === 'msstore' || fetched.has(app.id) ? 'installing' : 'downloading', null)
+  const winget = new AbortController()
   let stopWatching: (() => void) | undefined
   try {
     const { code } = await runWinget(existing?.wingetId ? updateArgs(existing.wingetId) : installArgs(app), (line) => {
@@ -90,49 +99,73 @@ export async function installApplication(
       stopWatching = undefined
       const url = downloadUrl(line)
       if (url) {
-        stopWatching = watchDownload(existing?.wingetId ?? app.wingetId, url, (percent) =>
-          hooks.onProgress('downloading', percent),
+        stopWatching = watchDownload(
+          existing?.wingetId ?? app.wingetId,
+          url,
+          (percent) => hooks.onProgress('downloading', percent),
+          () => winget.abort(),
         )
       } else if (wasDownloading) {
         // The next line only comes once the file is complete and its checksum has been verified.
         hooks.onProgress('installing', null)
       }
-    })
-    return explainExitCode(code)
+    }, winget.signal)
+    return winget.signal.aborted ? { status: 'failed', message: stalled } : explainExitCode(code)
   } finally {
     stopWatching?.()
   }
 }
 
 /**
- * Downloads an installer in one request and leaves it where winget looks before it downloads anything.
- * winget then checks and runs the file as usual.
+ * Downloads an installer in one request, from the address and with the checksum winget has for it, and leaves it where
+ * winget looks before downloading anything itself. winget then checks it again and installs it as usual. Some servers
+ * refuse the many small requests of winget's own download, and this way the next application can download while
+ * another one installs. Returns an outcome only when the application cannot be installed now.
  */
-async function fetchForWinget(wingetId: string, installedVersion: string | null | undefined, hooks: WorkHooks): Promise<void> {
+export async function prepareInstall(app: Application, existing: InstalledInfo | undefined, hooks: WorkHooks): Promise<Outcome | null> {
+  if (planFor(app, existing) === 'none' || app.direct || app.source === 'msstore') return null
+  const wingetId = existing?.wingetId ?? app.wingetId
   const { output } = await runWinget([
     'show', '--id', wingetId, '--exact', '--source', 'winget', '--disable-interactivity', '--accept-source-agreements',
   ])
   const installer = parseInstaller(output)
-  if (!installer) throw new Error('winget could not find the download. Try again later.')
-  if (installer.version === installedVersion) return
+  const plain = (version: string) => version.replace(/(\.0)+$/, '')
+  // Without these details winget downloads it itself, and an application that is up to date needs nothing.
+  if (!installer || (existing?.version && plain(existing.version) === plain(installer.version))) return null
 
   hooks.onLine(`Downloading ${installer.url}`)
   const dir = path.join(os.tmpdir(), 'WinGet', `${wingetId}.${installer.version}`)
   const file = path.join(dir, installer.sha256)
   await mkdir(dir, { recursive: true })
-  const response = await fetch(installer.url)
-  if (response.status === 429) {
-    await response.body?.cancel()
-    throw new Error('The download server is limiting this connection. Wait a few minutes, then retry.')
+  try {
+    const response = await fetch(installer.url)
+    if (response.status === 429) {
+      await response.body?.cancel()
+      return { status: 'failed', message: 'The download server is limiting this connection. Wait a few minutes, then retry.' }
+    }
+    await saveDownload(response, file, (percent) => hooks.onProgress('downloading', percent))
+  } catch (error) {
+    await rm(file, { force: true })
+    const message = error instanceof Error ? error.message : String(error)
+    if (message === stalled) return { status: 'failed', message }
+    // winget may still get through, for example behind a proxy that only Windows knows about.
+    hooks.onLine(`NEXUS could not download it (${message}), so winget will try.`)
+    return null
   }
-  await saveDownload(response, file, (percent) => hooks.onProgress('downloading', percent))
   const hash = createHash('sha256')
   await pipeline(createReadStream(file), hash)
   if (hash.digest('hex') !== installer.sha256) {
     await rm(file, { force: true })
-    throw new Error(outcomes[0x8a150011].message)
+    return outcomes[0x8a150011]
   }
-  hooks.onProgress('installing', null)
+  fetched.set(app.id, file)
+  return null
+}
+
+/** Deletes what NEXUS downloaded and winget did not use, for example after the queue was stopped. */
+export async function removeFetched(): Promise<void> {
+  await Promise.all([...fetched.values()].map((file) => rm(file, { force: true }).catch(() => {})))
+  fetched.clear()
 }
 
 /** Reads `winget show` by position and shape, because its labels follow the Windows language. */
@@ -151,20 +184,32 @@ export function downloadUrl(line: string): string | null {
  * Measures a winget download. winget reports no progress to other programs, so this compares
  * the growing file with the size the server gives. Returns a function that stops it.
  */
-function watchDownload(wingetId: string, url: string, onPercent: (percent: number | null) => void): () => void {
+export function watchDownload(
+  wingetId: string,
+  url: string,
+  onPercent: (percent: number | null) => void,
+  onStall: () => void,
+  limit = stallMs,
+): () => void {
   const root = path.join(os.tmpdir(), 'WinGet')
   let stopped = false
   const watch = async () => {
     onPercent(null)
-    const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(10_000) })
-    const total = response.ok ? Number(response.headers.get('content-length')) : 0
-    while (total > 0 && !stopped) {
+    // Without a size there is simply no percentage. The installation does not depend on it.
+    const total = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(10_000) }).then(
+      (response) => (response.ok ? Number(response.headers.get('content-length')) : 0),
+      () => 0,
+    )
+    let last = -1
+    let since = Date.now()
+    while (!stopped) {
       const received = await downloadedBytes(root, wingetId)
-      if (!stopped && received > 0) onPercent(Math.min(100, Math.round((received / total) * 100)))
+      if (received !== last) [last, since] = [received, Date.now()]
+      else if (Date.now() - since > limit) return onStall()
+      if (!stopped && total > 0 && received > 0) onPercent(Math.min(100, Math.round((received / total) * 100)))
       await delay(250)
     }
   }
-  // Without a size there is simply no percentage. The installation does not depend on this.
   watch().catch(() => {})
   return () => {
     stopped = true
@@ -230,22 +275,39 @@ export async function downloadVerified(
   }
 }
 
-export async function saveDownload(response: Response, file: string, onPercent: (percent: number | null) => void): Promise<void> {
+export async function saveDownload(
+  response: Response,
+  file: string,
+  onPercent: (percent: number | null) => void,
+  limit = stallMs,
+): Promise<void> {
   if (!response.ok || !response.body) throw new Error(`The download failed (HTTP ${response.status})`)
   const total = Number(response.headers.get('content-length'))
   let received = 0
   onPercent(total ? 0 : null)
-  await pipeline(
-    response.body,
-    async function* (chunks: AsyncIterable<Uint8Array>) {
-      for await (const chunk of chunks) {
-        received += chunk.length
-        if (total) onPercent(Math.min(100, Math.round((received / total) * 100)))
-        yield chunk
-      }
-    },
-    createWriteStream(file),
-  )
+  const idle = new AbortController()
+  let timer = setTimeout(() => idle.abort(), limit)
+  try {
+    await pipeline(
+      // Only a Node stream lets the timeout below interrupt a read that is waiting for the server.
+      Readable.fromWeb(response.body as ReadableStream<Uint8Array>),
+      async function* (chunks: AsyncIterable<Uint8Array>) {
+        for await (const chunk of chunks) {
+          clearTimeout(timer)
+          timer = setTimeout(() => idle.abort(), limit)
+          received += chunk.length
+          if (total) onPercent(Math.min(100, Math.round((received / total) * 100)))
+          yield chunk
+        }
+      },
+      createWriteStream(file),
+      { signal: idle.signal },
+    )
+  } catch (error) {
+    throw idle.signal.aborted ? new Error(stalled) : error
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** The name on a file's digital signature, or null when the signature is missing or invalid. */

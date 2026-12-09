@@ -1,5 +1,5 @@
 import { LoaderCircle, RefreshCw } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Checkbox } from '../components/Checkbox.tsx'
 import { ProgramIcon } from '../components/Logos.tsx'
 import { useNexus } from '../hooks/useNexus.tsx'
@@ -13,8 +13,12 @@ function formatSize(sizeKb: number): string {
 export function Uninstall() {
   const { programs, loadPrograms, loadingPrograms, marked, toggleMarked, query } = useNexus()
   useEffect(() => void loadPrograms(), [loadPrograms])
+  const [order, setOrder] = useState<'name' | 'size'>('name')
   const search = query.trim().toLowerCase()
-  const shown = programs?.filter(({ name, publisher }) => `${name}\n${publisher}`.toLowerCase().includes(search))
+  const shown = programs
+    ?.filter(({ name, publisher }) => `${name}\n${publisher}`.toLowerCase().includes(search))
+    // The list comes sorted by name, which sort() keeps among programs of the same size.
+    .sort((a, b) => (order === 'size' ? (b.sizeKb ?? -1) - (a.sizeKb ?? -1) : 0))
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -25,9 +29,25 @@ export function Uninstall() {
             Programs on this PC. Drivers and everything from Microsoft are left out, so Windows keeps working.
           </p>
         </div>
-        <button className="btn" disabled={loadingPrograms} onClick={loadPrograms}>
-          <RefreshCw size={16} className={loadingPrograms ? 'animate-spin' : ''} /> Refresh
-        </button>
+        <div className="flex shrink-0 gap-2">
+          <div role="group" aria-label="Sort by" className="flex rounded-lg border border-line bg-raised p-0.5">
+            {([['name', 'Name'], ['size', 'Size']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                aria-pressed={order === value}
+                onClick={() => setOrder(value)}
+                className={`flex h-8 items-center rounded-md px-3 transition-colors ${
+                  order === value ? 'bg-card font-semibold shadow-lift' : 'text-dim hover:text-ink'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button className="btn" disabled={loadingPrograms} onClick={loadPrograms}>
+            <RefreshCw size={16} className={loadingPrograms ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
       </div>
 
       {!shown ? (

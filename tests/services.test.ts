@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { addFromPrograms, matchInstalled } from '../electron/services/detection.ts'
-import { downloadUrl, explainExitCode, installApplication, installArgs, parseInstaller } from '../electron/services/installer.ts'
+import {
+  downloadUrl, explainExitCode, installApplication, installArgs, parseInstaller, saveDownload, watchDownload,
+} from '../electron/services/installer.ts'
 import { findLeftovers } from '../electron/services/leftovers.ts'
-import { isProtected, resolvePrograms, uninstallCommand, type ProgramEntry } from '../electron/services/programs.ts'
+import { isBroken, isProtected, resolvePrograms, uninstallCommand, uninstallProgram, type ProgramEntry } from '../electron/services/programs.ts'
 import { Queue, resolveApplications, type Outcome } from '../electron/services/queue.ts'
 import { planShortcut } from '../electron/services/shortcut.ts'
 import { createList, readList } from '../electron/services/software-list.ts'
@@ -22,7 +25,7 @@ const noHooks = { onLine() {}, onProgress() {}, onMessage() {}, signal: new Abor
 
 test('every catalog entry is unique and has a logo', () => {
   const logos = readdirSync(new URL('../src/assets/logos', import.meta.url)).map((file) => file.replace(/\.\w+$/, ''))
-  assert.equal(applications.length, 33)
+  assert.equal(applications.length, 35)
   assert.equal(applicationById.size, applications.length)
   assert.equal(new Set(applications.map(({ wingetId }) => wingetId)).size, applications.length)
   assert.deepEqual(applications.map(({ id }) => id).sort(), logos.sort())
@@ -174,6 +177,124 @@ test('stopping finishes the current application and skips the rest', async () =>
   await run('brave', 'git', 'steam')
   assert.deepEqual(queue.state.items.map(({ status }) => status), ['success', 'skipped', 'skipped'])
   assert.equal(queue.state.running, false)
+})
+
+test('the next application downloads while the current one installs, never two at once', async () => {
+  const events: string[] = []
+  const queue = new Queue({ onChange() {}, onLine() {} })
+  const statuses: string[] = []
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 5))
+  await queue.run(
+    'install',
+    resolveApplications(['brave', 'git', 'steam']),
+    async ({ id }) => {
+      events.push(`install ${id}`)
+      await pause()
+      statuses.push(queue.state.items.map(({ status }) => status).join(' '))
+      events.push(`installed ${id}`)
+      return { status: 'success' }
+    },
+    async ({ id }, hooks) => {
+      events.push(`download ${id}`)
+      hooks.onProgress('downloading', 50)
+      await pause()
+      events.push(`downloaded ${id}`)
+      // The server refused this one, so it is never installed.
+      return id === 'git' ? { status: 'failed', message: 'limited' } : null
+    },
+  )
+  assert.deepEqual(events, [
+    'download brave', 'downloaded brave', 'download git', 'install brave', 'downloaded git', 'installed brave',
+    'download steam', 'downloaded steam', 'install steam', 'installed steam',
+  ])
+  // Downloaded ahead, the next one waits again instead of looking busy.
+  assert.equal(statuses[0], 'downloading waiting waiting')
+  assert.deepEqual(queue.state.items.map(({ status, message }) => `${status} ${message ?? ''}`.trim()), ['success', 'failed limited', 'success'])
+})
+
+test('a stopped queue waits for the download ahead, and leaves skipped rows alone', async () => {
+  const queue = new Queue({ onChange() {}, onLine() {} })
+  let finished = false
+  await queue.run(
+    'install',
+    resolveApplications(['brave', 'git']),
+    async () => {
+      queue.stop()
+      return { status: 'success' }
+    },
+    async ({ id }, hooks) => {
+      if (id === 'brave') return null
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      hooks.onProgress('downloading', 100)
+      finished = true
+      return null
+    },
+  )
+  assert.equal(finished, true)
+  assert.deepEqual(queue.state.items.map(({ status }) => status), ['success', 'skipped'])
+})
+
+test('a download that stops is given up, and one that keeps going is not', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'nexus-test-'))
+  const server = http.createServer((request, response) => {
+    response.writeHead(200, { 'content-length': '100' })
+    if (request.method === 'HEAD') return response.end()
+    response.write(Buffer.alloc(10))
+    if (request.url === '/steady') {
+      let sent = 10
+      const timer = setInterval(() => (response.write(Buffer.alloc(1)), sent++), 30)
+      setTimeout(() => (clearInterval(timer), response.end(Buffer.alloc(100 - sent))), 230)
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+  const temp = process.env.TEMP
+  try {
+    const file = path.join(dir, 'installer.exe')
+    await assert.rejects(saveDownload(await fetch(`${base}/stuck`), file, () => {}, 150), /The download stopped/)
+    await saveDownload(await fetch(`${base}/steady`), file, () => {}, 150)
+    assert.equal(readFileSync(file).length, 100)
+
+    // winget's own download is watched through the file it grows.
+    process.env.TEMP = dir
+    const folder = path.join(dir, 'WinGet', 'A.B.1.0')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(path.join(folder, 'part'), Buffer.alloc(10))
+    let stalls = 0
+    const percents: (number | null)[] = []
+    const stop = watchDownload('A.B', `${base}/x`, (percent) => percents.push(percent), () => stalls++, 300)
+    for (let size = 20; size <= 60; size += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      writeFileSync(path.join(folder, 'part'), Buffer.alloc(size))
+    }
+    assert.equal(stalls, 0)
+    for (let waited = 0; stalls === 0 && waited < 3000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50))
+    stop()
+    assert.equal(stalls, 1)
+    assert.ok(percents.includes(60))
+  } finally {
+    process.env.TEMP = temp
+    server.closeAllConnections()
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a program whose uninstaller is gone is broken, and can only be taken off the list', async () => {
+  const entry = (uninstall: string): ProgramEntry => ({
+    id: 'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Test',
+    name: 'Test', publisher: 'Someone', version: '1.0', sizeKb: 0, location: '', icon: '', uninstall, storePackage: '', hidden: false,
+  })
+  const gone = entry('"C:\\Nowhere\\at all\\unins000.exe" /SILENT')
+  assert.equal(await isBroken(gone), true)
+  assert.equal(await isBroken(entry(`"${process.execPath}"`)), false)
+  // Windows' own tools always exist, even when what they would remove does not.
+  assert.equal(await isBroken(entry('MsiExec.exe /X{11111111-2222-3333-4444-555555555555}')), false)
+  assert.deepEqual(await uninstallProgram(gone, noHooks), {
+    status: 'failed',
+    message: 'Its uninstaller is missing, so NEXUS can only remove it from the list.',
+    broken: true,
+  })
 })
 
 test('damaged settings fall back to safe values', () => {

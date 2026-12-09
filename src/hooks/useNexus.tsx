@@ -149,6 +149,11 @@ function useNexusState(snapshot: Snapshot) {
         setView('all')
       }),
     closeList: () => setOpenedList(null),
+    removeFromList: (id: string) =>
+      attempt(async () => {
+        await window.nexus.removeFromList(id)
+        void loadPrograms()
+      }),
     saveSettings: (patch: Partial<Pick<Settings, 'theme' | 'startWithWindows'>>) =>
       attempt(async () => setSettings(await window.nexus.saveSettings(patch))),
     chooseLogDir: () => attempt(async () => setSettings(await window.nexus.chooseLogDir())),

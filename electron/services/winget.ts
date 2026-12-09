@@ -28,9 +28,11 @@ export const wingetExe = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 
 export function runWinget(
   args: string[],
   onLine: (line: string) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<{ code: number; output: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(wingetExe, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    signal?.addEventListener('abort', () => child.kill(), { once: true })
     const reader = createLineReader(onLine)
     let output = ''
     for (const stream of [child.stdout, child.stderr]) {

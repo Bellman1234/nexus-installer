@@ -6,7 +6,7 @@ export const categories: { id: CategoryId; name: string; description: string }[]
   { id: 'development', name: 'Development', description: 'Editors, runtimes and coding tools.' },
   { id: 'games', name: 'Games', description: 'Launchers and game streaming.' },
   { id: 'music', name: 'Music', description: 'Stream your songs and playlists.' },
-  { id: 'security', name: 'Security & Privacy', description: 'Protect your passwords and your connection.' },
+  { id: 'security', name: 'Security & Privacy', description: 'Protect your passwords, files and connection.' },
   { id: 'utilities', name: 'Utilities', description: 'Small tools that make Windows better.' },
 ]
 
@@ -36,16 +36,6 @@ export const applications: Application[] = [
     displayName: /^Google Chrome$/,
     displayNameWingetId: 'Google.Chrome.EXE',
     replaces: /^Google\.Chrome\.EXE$/,
-  },
-  {
-    id: 'chromium',
-    name: 'Chromium',
-    publisher: 'Hibbiki',
-    description: 'The open-source project behind Chrome',
-    category: 'browsers',
-    wingetId: 'Hibbiki.Chromium',
-    displayName: /^Chromium$/,
-    communityBuild: 'Not an official Google release',
   },
   {
     id: 'firefox',
@@ -94,7 +84,6 @@ export const applications: Application[] = [
     category: 'communications',
     wingetId: 'TeamSpeakSystems.TeamSpeakClient',
     displayName: /^TeamSpeak 3 Client$/,
-    fetchFirst: true,
   },
   {
     id: 'claude',
@@ -267,6 +256,33 @@ export const applications: Application[] = [
     category: 'security',
     wingetId: 'Proton.ProtonVPN',
     displayName: /^Proton ?VPN$/,
+  },
+  {
+    id: 'keepassxc',
+    name: 'KeePassXC',
+    publisher: 'KeePassXC Team',
+    description: 'Password manager that keeps everything on your PC',
+    category: 'security',
+    wingetId: 'KeePassXCTeam.KeePassXC',
+    displayName: /^KeePassXC$/,
+  },
+  {
+    id: 'malwarebytes',
+    name: 'Malwarebytes',
+    publisher: 'Malwarebytes',
+    description: 'Finds and removes malware',
+    category: 'security',
+    wingetId: 'Malwarebytes.Malwarebytes',
+    displayName: /^Malwarebytes( version [\d.]+)?$/,
+  },
+  {
+    id: 'veracrypt',
+    name: 'VeraCrypt',
+    publisher: 'IDRIX',
+    description: 'Encrypts files, drives and USB sticks',
+    category: 'security',
+    wingetId: 'IDRIX.VeraCrypt',
+    displayName: /^VeraCrypt( [\d.]+)?$/,
   },
   {
     id: 'nanazip',

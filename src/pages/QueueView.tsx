@@ -1,6 +1,7 @@
 import { CircleCheck, CircleMinus, CircleX, Clock, LoaderCircle, RotateCcw, ScrollText, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Checkbox } from '../components/Checkbox.tsx'
+import { Dialog } from '../components/Dialog.tsx'
 import { AppLogo, ProgramIcon } from '../components/Logos.tsx'
 import { ProgressBar } from '../components/ProgressBar.tsx'
 import { useNexus } from '../hooks/useNexus.tsx'
@@ -124,8 +125,51 @@ function Row({ item }: { item: QueueItem }) {
           </div>
         )}
         {item.message && <p className="mt-0.5 text-[13px] text-dim select-text">{item.message}</p>}
+        {item.broken && !queue.running && <RemoveFromList item={item} />}
       </div>
     </li>
+  )
+}
+
+/** For a Broken program. Nothing changes until the person confirms. */
+function RemoveFromList({ item }: { item: QueueItem }) {
+  const { removeFromList, starting } = useNexus()
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  return (
+    <>
+      <button className="btn mt-2" disabled={starting} onClick={() => setAsking(true)}>
+        <Trash2 size={16} /> Remove from list
+      </button>
+      {asking && (
+        <Dialog
+          title={`Remove ${item.name} from the list?`}
+          detail="Its uninstaller is gone, so NEXUS can only take it off Windows' list of programs. A copy is saved in the log folder first, and opening that copy puts it back. Afterwards, NEXUS looks for files it left behind."
+          locked={busy}
+          onClose={() => setAsking(false)}
+          actions={(close) => (
+            <div className="flex justify-end gap-2">
+              <button className="btn" data-autofocus disabled={busy} onClick={close}>
+                Go back
+              </button>
+              <button
+                className="btn-primary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true)
+                  await removeFromList(item.id)
+                  setBusy(false)
+                  close()
+                }}
+              >
+                {busy && <LoaderCircle size={16} className="animate-spin" />}
+                Remove from list
+              </button>
+            </div>
+          )}
+        />
+      )}
+    </>
   )
 }
 

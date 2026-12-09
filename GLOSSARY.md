@@ -15,12 +15,20 @@ Software that is already on this PC, whether or not it is in the Catalog. Progra
 A Program the PC may need to work, such as a driver or anything from Microsoft. NEXUS neither shows nor removes it.
 _Avoid_: locked, system app
 
+**Broken program**:
+A Program that Windows still lists although its own uninstaller is gone. NEXUS can only take it off Windows' list, after saving a copy that puts it back.
+_Avoid_: ghost, orphan
+
 **Leftover**:
 A folder or shortcut that a Program left behind after it was uninstalled. It goes to the Recycle Bin only when a person ticks it.
 
 **Catalog**:
 The fixed, trusted list of every Application NEXUS offers. Nothing outside it can be installed.
 _Avoid_: store, library
+
+**Verified source**:
+Where an Application's installer may come from: its publisher's own servers or releases, or the Microsoft Store. The file must also match the checksum recorded for it, or carry the publisher's digital signature.
+_Avoid_: mirror, trusted site
 
 **Category**:
 One of the groups the Catalog is divided into.
@@ -38,10 +46,6 @@ A variant of an Application released separately, such as Brave Nightly or a non-
 
 **Installed**:
 The Application is on this PC, or an Edition is that installing the Application would replace. An Edition that can sit beside the Application does not count.
-
-**Community Build**:
-An Application compiled and published by volunteers rather than by the project's owner.
-_Avoid_: unofficial version
 
 **Queue**:
 The confirmed Selection being worked through, one at a time. A Queue either installs or uninstalls, never both.

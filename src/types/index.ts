@@ -35,11 +35,7 @@ export interface Application {
   location?: string
   /** The installer has no silent mode. */
   opensWindow?: boolean
-  /** Set on a Community Build: who it does not come from. */
-  communityBuild?: string
   direct?: DirectDownload
-  /** NEXUS downloads the file for winget, because the server blocks the many small requests that winget's download makes. */
-  fetchFirst?: boolean
 }
 
 export interface InstalledInfo {
@@ -74,6 +70,8 @@ export interface QueueItem {
   message?: string
   /** Full paths of what an uninstalled program left behind. */
   leftovers?: string[]
+  /** A Broken program, which can only be removed from Windows' list. */
+  broken?: boolean
 }
 
 export interface QueueState {
@@ -139,6 +137,8 @@ export interface NexusApi {
   uninstall(ids: string[]): Promise<void>
   /** Moves leftovers to the Recycle Bin. Resolves to the paths that could not be moved. */
   removeLeftovers(paths: string[]): Promise<string[]>
+  /** Takes a Broken program off Windows' list after saving a copy, then looks for its leftovers. */
+  removeFromList(id: string): Promise<void>
   stopQueue(): Promise<void>
   /** Stops waiting for the program that is being uninstalled. */
   skipCurrent(): Promise<void>

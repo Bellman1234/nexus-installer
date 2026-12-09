@@ -71,7 +71,6 @@ export function ConfirmationDialog({ onClose }: { onClose: () => void }) {
             <div className="min-w-0">
               <div className="truncate font-medium">
                 {app.name}
-                {app.communityBuild && <span className="ml-2 text-xs text-warn">Community Build</span>}
               </div>
               <div className="text-xs text-dim">{plan(app)}</div>
             </div>

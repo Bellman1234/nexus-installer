@@ -1,4 +1,4 @@
-import { ArrowUpCircle, CircleCheck, Users } from 'lucide-react'
+import { ArrowUpCircle, CircleCheck } from 'lucide-react'
 import { planFor } from '../data/applications.ts'
 import { useNexus } from '../hooks/useNexus.tsx'
 import type { Application } from '../types/index.ts'
@@ -24,14 +24,6 @@ export function AppCard({ app }: { app: Application }) {
         </span>
         <Checkbox label={app.name} describedBy={`${app.id}-status`} checked={checked} onChange={() => toggle(app.id)} />
       </span>
-      {app.communityBuild && (
-        <span className="mt-3 flex items-center gap-1.5 rounded-md bg-raised px-2 py-1 text-xs text-warn">
-          <Users size={13} className="shrink-0" />
-          <span>
-            <strong className="font-semibold">Community Build.</strong> {app.communityBuild}
-          </span>
-        </span>
-      )}
       <span id={`${app.id}-status`} className="mt-auto flex items-center justify-between gap-2 pt-3 text-xs">
         <InstallStatus id={app.id} />
         <span className="truncate text-dim">{updatesItself ? 'Updates itself' : app.publisher}</span>

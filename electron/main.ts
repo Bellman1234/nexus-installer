@@ -6,10 +6,10 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session,
 import { planFor } from '../src/data/applications.ts'
 import type { NexusUpdate, OpenedList, Program, QueueState, Settings, Snapshot } from '../src/types/index.ts'
 import { checkUpdates, detectInstalled } from './services/detection.ts'
-import { installApplication } from './services/installer.ts'
+import { installApplication, prepareInstall, removeFetched } from './services/installer.ts'
 import { findLeftovers } from './services/leftovers.ts'
 import {
-  isProtected, readPrograms, resolvePrograms, uninstallProgram, type ProgramEntry,
+  isBroken, isProtected, readPrograms, removeFromList, resolvePrograms, uninstallProgram, type ProgramEntry,
 } from './services/programs.ts'
 import { Queue, resolveApplications } from './services/queue.ts'
 import { planShortcut } from './services/shortcut.ts'
@@ -116,14 +116,21 @@ function start() {
       return {
         names: apps.map(({ name }) => name),
         run: () =>
-          queue.run('install', targets, async (application, hooks) => {
-            const outcome = await installApplication(application, installed[application.id], hooks)
-            if (outcome.status === 'success') {
-              const others = stored.history.filter((entry) => entry.id !== application.id)
-              save({ history: [{ id: application.id, at: Date.now() }, ...others].slice(0, 20) })
-            }
-            return outcome
-          }),
+          queue
+            .run(
+              'install',
+              targets,
+              async (application, hooks) => {
+                const outcome = await installApplication(application, installed[application.id], hooks)
+                if (outcome.status === 'success') {
+                  const others = stored.history.filter((entry) => entry.id !== application.id)
+                  save({ history: [{ id: application.id, at: Date.now() }, ...others].slice(0, 20) })
+                }
+                return outcome
+              },
+              (application, hooks) => prepareInstall(application, installed[application.id], hooks),
+            )
+            .finally(removeFetched),
       }
     })
   })
@@ -144,15 +151,19 @@ function start() {
   })
   /** What the latest queue removed, so that leftovers can be checked again before they are moved. */
   const removed = new Map<string, ProgramEntry>()
+  /** Broken programs from the latest queue. Only these can be taken off the list. */
+  const broken = new Map<string, ProgramEntry>()
   handle('nexus:uninstall', (ids) =>
     begin('uninstall', async () => {
       const programs = resolvePrograms(ids, await readPrograms())
       removed.clear()
+      broken.clear()
       return {
         names: programs.map(({ name }) => name),
         run: () =>
           queue.run('uninstall', programs, async (program, hooks) => {
             const outcome = await uninstallProgram(program, hooks)
+            if (outcome.broken) broken.set(program.id, program)
             if (outcome.status !== 'success') return outcome
             removed.set(program.id, program)
             // The program is gone either way, so a failed search only means nothing is offered.
@@ -162,6 +173,33 @@ function start() {
       }
     }),
   )
+  handle('nexus:remove-from-list', async (id) => {
+    refuseWhenBusy()
+    const program = broken.get(String(id))
+    if (!program) throw new Error('NEXUS removes a program from the list only after finding that its uninstaller is missing')
+    preparing = true
+    try {
+      // A fresh look, because the program may have been repaired or removed in the meantime.
+      const [current] = resolvePrograms([program.id], await readPrograms())
+      if (!(await isBroken(current))) throw new Error('Its uninstaller is back. Uninstall it the usual way instead.')
+      mkdirSync(stored.logDir, { recursive: true })
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')
+      const copy = path.join(stored.logDir, `${current.name.replace(/[^\p{L}\p{N} .()+-]/gu, '')} ${stamp}.reg`)
+      await removeFromList(current, copy)
+      log(`Removed from the list: ${current.name}. Opening ${copy} puts it back.`)
+      broken.delete(current.id)
+      removed.set(current.id, current)
+      const leftovers = await readPrograms().then((left) => findLeftovers(current, left)).catch(() => [])
+      queue.updateItem(current.id, {
+        status: 'success',
+        broken: false,
+        message: 'Removed from the list. A copy is in the log folder.',
+        leftovers,
+      })
+    } finally {
+      preparing = false
+    }
+  })
   handle('nexus:remove-leftovers', async (paths) => {
     refuseWhenBusy()
     if (!Array.isArray(paths)) throw new Error('No files were selected')
