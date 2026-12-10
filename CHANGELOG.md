@@ -2,6 +2,10 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.4.1
+
+- New in Games: FACEIT and FACEIT Anti-Cheat.
+
 ## 1.4.0
 
 - Faster: the next application downloads while the current one installs.

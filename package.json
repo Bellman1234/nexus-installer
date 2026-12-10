@@ -1,7 +1,7 @@
 {
   "name": "nexus-installer",
   "productName": "NEXUS Installer",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Your Windows setup, simplified.",
   "author": "NEXUS",
   "private": true,

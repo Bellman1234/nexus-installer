@@ -25,7 +25,7 @@ const noHooks = { onLine() {}, onProgress() {}, onMessage() {}, signal: new Abor
 
 test('every catalog entry is unique and has a logo', () => {
   const logos = readdirSync(new URL('../src/assets/logos', import.meta.url)).map((file) => file.replace(/\.\w+$/, ''))
-  assert.equal(applications.length, 35)
+  assert.equal(applications.length, 37)
   assert.equal(applicationById.size, applications.length)
   assert.equal(new Set(applications.map(({ wingetId }) => wingetId)).size, applications.length)
   assert.deepEqual(applications.map(({ id }) => id).sort(), logos.sort())
