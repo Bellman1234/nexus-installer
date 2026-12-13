@@ -7,13 +7,15 @@ export const categories: { id: CategoryId; name: string; description: string }[]
   { id: 'games', name: 'Games', description: 'Launchers and game streaming.' },
   { id: 'music', name: 'Music', description: 'Stream your songs and playlists.' },
   { id: 'security', name: 'Security & Privacy', description: 'Protect your passwords, files and connection.' },
-  { id: 'utilities', name: 'Utilities', description: 'Small tools that make Windows better.' },
+  { id: 'system', name: 'System & Windows Tools', description: 'Monitor, tune and set up your PC.' },
+  { id: 'utilities', name: 'Utilities', description: 'Everyday tools for files, screen and media.' },
 ]
 
 /**
  * The trusted catalog. The main process installs only what is listed here.
  * To add an application: add an entry, and a logo named after its id in src/assets/logos.
  * Check the ID first with: winget show --id <ID> --exact --source winget
+ * sources must be the publisher's own addresses. Follow the download to its end too: some publishers pass it on to mirrors.
  * displayName is what Windows Settings calls it under Installed apps.
  */
 export const applications: Application[] = [
@@ -24,6 +26,7 @@ export const applications: Application[] = [
     description: 'Blocks ads and trackers by default',
     category: 'browsers',
     wingetId: 'Brave.Brave',
+    sources: ['https://github.com/brave/brave-browser/'],
     displayName: /^Brave$/,
   },
   {
@@ -33,6 +36,7 @@ export const applications: Application[] = [
     description: "Google's browser, synced to your account",
     category: 'browsers',
     wingetId: 'Google.Chrome',
+    sources: ['https://dl.google.com/'],
     displayName: /^Google Chrome$/,
     displayNameWingetId: 'Google.Chrome.EXE',
     replaces: /^Google\.Chrome\.EXE$/,
@@ -44,6 +48,7 @@ export const applications: Application[] = [
     description: 'Independent, open-source browser',
     category: 'browsers',
     wingetId: 'Mozilla.Firefox',
+    sources: ['https://download-installer.cdn.mozilla.net/pub/firefox/'],
     displayName: /^Mozilla Firefox( ESR)?( [\d.]+)?( ESR)?( \(.+\))?$/,
     // Language versions and ESR share Firefox's install folder. Beta, Developer Edition, Nightly and Store copies do not.
     replaces: /^Mozilla\.Firefox\.(ESR(\.(?!MSIX$).+)?|[a-z]{2,3}(-[A-Za-z]+)?)$/,
@@ -55,6 +60,7 @@ export const applications: Application[] = [
     description: 'Lightweight, private Chromium browser',
     category: 'browsers',
     wingetId: 'ImputNet.Helium',
+    sources: ['https://github.com/imputnet/helium-windows/'],
     displayName: /^Helium$/,
   },
   {
@@ -64,6 +70,7 @@ export const applications: Application[] = [
     description: 'Voice, video and text communities',
     category: 'communications',
     wingetId: 'Discord.Discord',
+    sources: ['https://stable.dl2.discordapp.net/'],
     displayName: /^Discord$/,
     replaces: /^Discord\.Discord\.(x86|arm64)$/,
   },
@@ -74,6 +81,7 @@ export const applications: Application[] = [
     description: 'Fast messaging synced across devices',
     category: 'communications',
     wingetId: 'Telegram.TelegramDesktop',
+    sources: ['https://td.telegram.org/'],
     displayName: /^Telegram Desktop( version [\d.]+)?$/,
   },
   {
@@ -83,6 +91,7 @@ export const applications: Application[] = [
     description: 'TeamSpeak 3, low-latency voice chat',
     category: 'communications',
     wingetId: 'TeamSpeakSystems.TeamSpeakClient',
+    sources: ['https://files.teamspeak-services.com/'],
     displayName: /^TeamSpeak 3 Client$/,
   },
   {
@@ -92,6 +101,7 @@ export const applications: Application[] = [
     description: "Anthropic's AI assistant for Windows",
     category: 'development',
     wingetId: 'Anthropic.Claude',
+    sources: ['https://downloads.claude.ai/'],
     displayName: /^Claude$/,
     storePackage: 'Claude',
   },
@@ -102,6 +112,7 @@ export const applications: Application[] = [
     description: 'AI coding agent for your terminal',
     category: 'development',
     wingetId: 'Anthropic.ClaudeCode',
+    sources: ['https://downloads.claude.ai/', 'https://github.com/git-for-windows/git/'],
     detectPaths: ['%USERPROFILE%\\.local\\bin\\claude.exe', '%APPDATA%\\npm\\claude.cmd'],
   },
   {
@@ -111,6 +122,7 @@ export const applications: Application[] = [
     description: 'Version control for your code',
     category: 'development',
     wingetId: 'Git.Git',
+    sources: ['https://github.com/git-for-windows/git/'],
     displayName: /^Git( version [\d.]+)?$/,
   },
   {
@@ -120,6 +132,7 @@ export const applications: Application[] = [
     description: 'JavaScript runtime, LTS release',
     category: 'development',
     wingetId: 'OpenJS.NodeJS.LTS',
+    sources: ['https://nodejs.org/dist/'],
     displayName: /^Node\.js$/,
     // Every Node.js installer replaces the one before it.
     replaces: /^OpenJS\.NodeJS(\.\d+)?$/,
@@ -131,7 +144,18 @@ export const applications: Application[] = [
     description: 'Fast text and source code editor',
     category: 'development',
     wingetId: 'Notepad++.Notepad++',
+    sources: ['https://github.com/notepad-plus-plus/notepad-plus-plus/'],
     displayName: /^Notepad\+\+( \(.+\))?$/,
+  },
+  {
+    id: 'rust',
+    name: 'Rust',
+    publisher: 'Rust Project',
+    description: "Rustup, Rust's own installer and updater",
+    category: 'development',
+    wingetId: 'Rustlang.Rustup',
+    sources: ['https://static.rust-lang.org/'],
+    displayName: /^Rustup: the Rust toolchain installer$/,
   },
   {
     id: 'vscode',
@@ -140,6 +164,7 @@ export const applications: Application[] = [
     description: 'Code editor with a huge extension library',
     category: 'development',
     wingetId: 'Microsoft.VisualStudioCode',
+    sources: ['https://vscode.download.prss.microsoft.com/'],
     displayName: /^Microsoft Visual Studio Code( \(User\))?$/,
   },
   {
@@ -149,6 +174,7 @@ export const applications: Application[] = [
     description: 'Launcher for Blizzard and Activision games',
     category: 'games',
     wingetId: 'Blizzard.BattleNet',
+    sources: ['https://downloader.battle.net/'],
     displayName: /^Battle\.net$/,
     location: '%ProgramFiles(x86)%\\Battle.net',
     opensWindow: true,
@@ -160,6 +186,7 @@ export const applications: Application[] = [
     description: 'Launcher for EA games and EA Play',
     category: 'games',
     wingetId: 'ElectronicArts.EADesktop',
+    sources: ['https://origin-a.akamaihd.net/EA-Desktop-Client-Download/'],
     displayName: /^EA app$/,
   },
   {
@@ -169,40 +196,8 @@ export const applications: Application[] = [
     description: 'Epic Games Store and Fortnite',
     category: 'games',
     wingetId: 'EpicGames.EpicGamesLauncher',
+    sources: ['https://epicgames-download1.akamaized.net/'],
     displayName: /^Epic Games Launcher$/,
-  },
-  {
-    id: 'faceit',
-    name: 'FACEIT',
-    publisher: 'FACEIT',
-    description: 'Competitive matches for Counter-Strike 2 and more',
-    category: 'games',
-    wingetId: 'FACEITLTD.FACEITClient',
-    displayName: /^FACEIT$/,
-    // The file behind this address changes a day or two before winget's checksum does, so NEXUS checks the signature instead.
-    direct: {
-      url: 'https://faceit-client.faceit-cdn.net/release/FACEIT-setup-latest.exe',
-      fileName: 'FACEIT-setup-latest.exe',
-      hosts: ['faceit-client.faceit-cdn.net'],
-      signer: 'ESL Gaming GmbH',
-      args: ['--silent'],
-    },
-  },
-  {
-    id: 'faceitac',
-    name: 'FACEIT Anti-Cheat',
-    publisher: 'FACEIT',
-    description: 'Required to play matches on FACEIT',
-    category: 'games',
-    wingetId: 'FACEITLTD.FACEITAC',
-    displayName: /^FACEIT Anti-Cheat$/,
-    direct: {
-      url: 'https://anticheat-client.faceit-cdn.net/FACEITInstaller_64.exe',
-      fileName: 'FACEITInstaller_64.exe',
-      hosts: ['anticheat-client.faceit-cdn.net'],
-      signer: 'ESL FACEIT Group Ltd.',
-      args: ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'],
-    },
   },
   {
     id: 'geforcenow',
@@ -211,6 +206,7 @@ export const applications: Application[] = [
     description: 'Stream PC games from the cloud',
     category: 'games',
     wingetId: 'Nvidia.GeForceNow',
+    sources: ['https://ota-downloads.nvidia.com/'],
     displayName: /^NVIDIA GeForce NOW( [\d.]+)?$/,
   },
   {
@@ -238,6 +234,7 @@ export const applications: Application[] = [
     description: 'The largest PC game store and library',
     category: 'games',
     wingetId: 'Valve.Steam',
+    sources: ['https://cdn.akamai.steamstatic.com/client/'],
     displayName: /^Steam$/,
   },
   {
@@ -247,6 +244,7 @@ export const applications: Application[] = [
     description: 'Launcher for Ubisoft games',
     category: 'games',
     wingetId: 'Ubisoft.Connect',
+    sources: ['https://static3.cdn.ubi.com/'],
     displayName: /^Ubisoft Connect$/,
   },
   {
@@ -278,6 +276,7 @@ export const applications: Application[] = [
     description: 'Password manager with a free plan',
     category: 'security',
     wingetId: 'Bitwarden.Bitwarden',
+    sources: ['https://github.com/bitwarden/clients/'],
     displayName: /^Bitwarden( \d[\d.]*)?$/,
     storePackage: '8bitSolutionsLLC.bitwardendesktop',
   },
@@ -288,6 +287,7 @@ export const applications: Application[] = [
     description: 'VPN with a free plan',
     category: 'security',
     wingetId: 'Proton.ProtonVPN',
+    sources: ['https://vpn.protondownload.com/'],
     displayName: /^Proton ?VPN$/,
   },
   {
@@ -297,6 +297,7 @@ export const applications: Application[] = [
     description: 'Password manager that keeps everything on your PC',
     category: 'security',
     wingetId: 'KeePassXCTeam.KeePassXC',
+    sources: ['https://github.com/keepassxreboot/keepassxc/', 'https://download.visualstudio.microsoft.com/'],
     displayName: /^KeePassXC$/,
   },
   {
@@ -306,6 +307,7 @@ export const applications: Application[] = [
     description: 'Finds and removes malware',
     category: 'security',
     wingetId: 'Malwarebytes.Malwarebytes',
+    sources: ['https://data-cdn.mbamupdates.com/'],
     displayName: /^Malwarebytes( version [\d.]+)?$/,
   },
   {
@@ -315,7 +317,40 @@ export const applications: Application[] = [
     description: 'Encrypts files, drives and USB sticks',
     category: 'security',
     wingetId: 'IDRIX.VeraCrypt',
+    sources: ['https://github.com/veracrypt/VeraCrypt/'],
     displayName: /^VeraCrypt( [\d.]+)?$/,
+  },
+  {
+    id: 'hwinfo',
+    name: 'HWiNFO',
+    publisher: 'REALiX',
+    description: 'Temperatures, sensors and hardware details',
+    category: 'system',
+    // winget's own package gets the file from someone else's server. The Store's gets it from hwinfo.com.
+    wingetId: 'XP9CS6FHQ00B8J',
+    source: 'msstore',
+    sources: ['https://www.hwinfo.com/files/'],
+    displayName: /^HWiNFO. 64$/,
+  },
+  {
+    id: 'powertoys',
+    name: 'Microsoft PowerToys',
+    publisher: 'Microsoft',
+    description: 'Window layouts, shortcuts and other extras',
+    category: 'system',
+    wingetId: 'Microsoft.PowerToys',
+    sources: ['https://github.com/microsoft/PowerToys/'],
+    displayName: /^PowerToys( \(Preview\))?( x64| ARM64)?$/,
+  },
+  {
+    id: 'rufus',
+    name: 'Rufus',
+    publisher: 'Akeo Consulting',
+    description: 'Makes USB sticks that a PC can start from',
+    category: 'system',
+    wingetId: '9PC3H3V7Q9CH',
+    source: 'msstore',
+    storePackage: '19453.net.Rufus',
   },
   {
     id: 'nanazip',
@@ -324,6 +359,7 @@ export const applications: Application[] = [
     description: 'Modern 7-Zip for the Windows 11 menu',
     category: 'utilities',
     wingetId: 'M2Team.NanaZip',
+    sources: ['https://github.com/M2Team/NanaZip/'],
     storePackage: '40174MouriNaruto.NanaZip',
   },
   {
@@ -333,6 +369,7 @@ export const applications: Application[] = [
     description: 'Remote control for another PC',
     category: 'utilities',
     wingetId: 'AnyDesk.AnyDesk',
+    sources: ['https://download.anydesk.com/'],
     displayName: /^AnyDesk$/,
   },
   {
@@ -342,6 +379,7 @@ export const applications: Application[] = [
     description: 'Remove many applications at once',
     category: 'utilities',
     wingetId: 'Klocman.BulkCrapUninstaller',
+    sources: ['https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/'],
     displayName: /^BCUninstaller( [\d.]+)?$/,
   },
   {
@@ -351,6 +389,7 @@ export const applications: Application[] = [
     description: 'Find any file by name instantly',
     category: 'utilities',
     wingetId: 'voidtools.Everything',
+    sources: ['https://www.voidtools.com/'],
     displayName: /^Everything 1\.[0-4]\./,
     replaces: /^voidtools\.Everything\.Lite$/,
   },
@@ -361,6 +400,7 @@ export const applications: Application[] = [
     description: 'Send files to devices on your network',
     category: 'utilities',
     wingetId: 'LocalSend.LocalSend',
+    sources: ['https://github.com/localsend/localsend/'],
     displayName: /^LocalSend version /,
   },
   {
@@ -370,6 +410,7 @@ export const applications: Application[] = [
     description: 'Record and stream your screen',
     category: 'utilities',
     wingetId: 'OBSProject.OBSStudio',
+    sources: ['https://github.com/obsproject/obs-studio/', 'https://download.visualstudio.microsoft.com/'],
     displayName: /^OBS Studio$/,
   },
   {
@@ -379,16 +420,18 @@ export const applications: Application[] = [
     description: 'Screenshots with editing and sharing',
     category: 'utilities',
     wingetId: 'ShareX.ShareX',
+    sources: ['https://github.com/ShareX/ShareX/'],
     displayName: /^ShareX$/,
   },
   {
-    id: 'vlc',
-    name: 'VLC media player',
-    publisher: 'VideoLAN',
-    description: 'Plays almost any video or audio file',
+    id: 'windhawk',
+    name: 'Windhawk',
+    publisher: 'Ramen Software',
+    description: 'Mods that change how Windows looks and works',
     category: 'utilities',
-    wingetId: 'VideoLAN.VLC',
-    displayName: /^VLC media player$/,
+    wingetId: 'RamenSoftware.Windhawk',
+    sources: ['https://github.com/ramensoftware/windhawk/'],
+    displayName: /^Windhawk( v[\d.]+( (alpha|beta) \d+)?)?$/,
   },
 ]
 

@@ -27,7 +27,7 @@ The fixed, trusted list of every Application NEXUS offers. Nothing outside it ca
 _Avoid_: store, library
 
 **Verified source**:
-Where an Application's installer may come from: its publisher's own servers or releases, or the Microsoft Store. The file must also match the checksum recorded for it, or carry the publisher's digital signature.
+Where an Application's installer may come from: its publisher's own servers or releases, or the Microsoft Store. A server that the publisher merely sends people on to does not count. The file must also match the checksum recorded for it, or carry the publisher's digital signature.
 _Avoid_: mirror, trusted site
 
 **Category**:

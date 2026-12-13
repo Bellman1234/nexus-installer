@@ -2,6 +2,15 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.5.0
+
+- New category, System & Windows Tools, with HWiNFO, Microsoft PowerToys and Rufus.
+- New in Development: Rust. New in Utilities: Windhawk.
+- NEXUS now knows the official address of every application, and stops a download that comes from anywhere else.
+- VLC media player is no longer offered, because its publisher passes downloads on to other people's servers.
+- FACEIT and FACEIT Anti-Cheat are no longer offered.
+- Software you already have stays on your PC, also when NEXUS no longer offers it.
+
 ## 1.4.1
 
 - New in Games: FACEIT and FACEIT Anti-Cheat.

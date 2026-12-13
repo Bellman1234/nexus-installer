@@ -1,4 +1,4 @@
-export type CategoryId = 'browsers' | 'communications' | 'development' | 'games' | 'music' | 'security' | 'utilities'
+export type CategoryId = 'browsers' | 'communications' | 'development' | 'games' | 'music' | 'security' | 'system' | 'utilities'
 
 /** For an application whose winget package does not really install it. */
 export interface DirectDownload {
@@ -21,6 +21,11 @@ export interface Application {
   wingetId: string
   /** Set when winget gets it from the Microsoft Store, which then keeps it up to date. */
   source?: 'msstore'
+  /**
+   * The only addresses its files may come from, including those of anything winget installs along with it.
+   * Left out when the Microsoft Store itself delivers the files, or when direct says where they are.
+   */
+  sources?: string[]
   /** Its name in Windows' own list of installed programs. winget's full list leaves some of them out. */
   displayName?: RegExp
   /** Package name, when it can be a Microsoft Store style app. */

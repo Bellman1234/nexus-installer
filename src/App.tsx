@@ -21,7 +21,7 @@ export function App() {
   const searching = query.trim() !== '' && view !== 'uninstall'
 
   return (
-    <div className="grid h-screen grid-cols-[216px_1fr]">
+    <div className="grid h-screen grid-cols-[268px_1fr]">
       <Sidebar />
       <div className="flex min-w-0 flex-col overflow-hidden">
         <SearchBar />

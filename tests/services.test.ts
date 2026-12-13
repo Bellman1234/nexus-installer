@@ -7,7 +7,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { addFromPrograms, matchInstalled } from '../electron/services/detection.ts'
 import {
-  downloadUrl, explainExitCode, installApplication, installArgs, parseInstaller, saveDownload, watchDownload,
+  downloadUrl, explainExitCode, installApplication, installArgs, isOfficial, parseInstaller, saveDownload, watchDownload,
 } from '../electron/services/installer.ts'
 import { findLeftovers } from '../electron/services/leftovers.ts'
 import { isBroken, isProtected, resolvePrograms, uninstallCommand, uninstallProgram, type ProgramEntry } from '../electron/services/programs.ts'
@@ -25,10 +25,40 @@ const noHooks = { onLine() {}, onProgress() {}, onMessage() {}, signal: new Abor
 
 test('every catalog entry is unique and has a logo', () => {
   const logos = readdirSync(new URL('../src/assets/logos', import.meta.url)).map((file) => file.replace(/\.\w+$/, ''))
-  assert.equal(applications.length, 37)
+  assert.equal(applications.length, 39)
   assert.equal(applicationById.size, applications.length)
   assert.equal(new Set(applications.map(({ wingetId }) => wingetId)).size, applications.length)
   assert.deepEqual(applications.map(({ id }) => id).sort(), logos.sort())
+})
+
+test('every application says where its files may come from, and anywhere else is refused', () => {
+  for (const { id, direct, source, sources, wingetId } of applications) {
+    // Microsoft delivers the files itself for Store IDs that start with a 9.
+    if (direct || (source === 'msstore' && wingetId.startsWith('9'))) continue
+    assert.ok(sources?.length, `${id} has no sources`)
+    // Without the slash after the host, https://nodejs.org would also allow https://nodejs.org.example.com.
+    for (const url of sources) assert.match(url, /^https:\/\/[a-z0-9.-]+\/(.+\/)?$/, id)
+    assert.ok(!sources.includes('https://github.com/'), `${id} allows all of GitHub`)
+  }
+  assert.ok(isOfficial(app('git'), 'https://github.com/git-for-windows/git/releases/download/v2/Git.exe'))
+  assert.ok(isOfficial(app('claude-code'), 'https://github.com/git-for-windows/git/releases/download/v2/Git.exe'))
+  for (const bad of [
+    'https://github.com/someone-else/git/releases/download/v2/Git.exe',
+    'https://github.com/git-for-windows/git/../../someone-else/git/Git.exe',
+    'https://github.com/git-for-windows/git/%2e%2e/%2e%2e/someone-else/git/Git.exe',
+    'https://github.com@example.com/git-for-windows/git/Git.exe',
+    'http://github.com/git-for-windows/git/Git.exe',
+  ]) {
+    assert.ok(!isOfficial(app('git'), bad), bad)
+  }
+  assert.ok(!isOfficial(app('hwinfo'), 'https://www.sac.sk/download/utildiag/hwi64_860.exe'))
+  assert.ok(!isOfficial(app('spotify'), 'https://example.com/spotify.exe'))
+
+  // GitHub passes its downloads on to its own file host. Nobody else may send a download there.
+  const file = 'https://release-assets.githubusercontent.com/github-production-release-asset/1/2'
+  assert.ok(isOfficial(app('git'), file, true))
+  assert.ok(!isOfficial(app('git'), file))
+  assert.ok(!isOfficial(app('nodejs'), file, true))
 })
 
 test('requests outside the catalog are refused', () => {

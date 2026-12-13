@@ -74,6 +74,23 @@ export function updateArgs(wingetId: string): string[] {
 export const stallMs = 120_000
 const stalled = 'The download stopped. Use Retry Failed to try again.'
 
+/** GitHub hands its release files over from these hosts. */
+const githubFiles = /^https:\/\/(release-assets|objects)\.githubusercontent\.com\//
+
+/** True when an address belongs to the application's publisher. Pass redirected for where a download ended up. */
+export function isOfficial(app: Application, url: string, redirected = false): boolean {
+  const { href } = new URL(url)
+  return (app.sources ?? []).some(
+    (source) =>
+      href.startsWith(source) || (redirected && source.startsWith('https://github.com/') && githubFiles.test(href)),
+  )
+}
+
+function refuse(app: Application, url: string): Outcome {
+  const { hostname } = new URL(url)
+  return { status: 'failed', message: `The download would come from ${hostname}, not from ${app.publisher}, so it was stopped.` }
+}
+
 /** Installers NEXUS downloaded for winget, by application. winget deletes each one after installing it. */
 const fetched = new Map<string, string>()
 
@@ -90,6 +107,7 @@ export async function installApplication(
   // The Store downloads and installs in one step, without saying which it is doing.
   hooks.onProgress(app.source === 'msstore' || fetched.has(app.id) ? 'installing' : 'downloading', null)
   const winget = new AbortController()
+  let refused: Outcome | undefined
   let stopWatching: (() => void) | undefined
   try {
     const { code } = await runWinget(existing?.wingetId ? updateArgs(existing.wingetId) : installArgs(app), (line) => {
@@ -98,7 +116,10 @@ export async function installApplication(
       stopWatching?.()
       stopWatching = undefined
       const url = downloadUrl(line)
-      if (url) {
+      if (url && !isOfficial(app, url)) {
+        refused = refuse(app, url)
+        winget.abort()
+      } else if (url) {
         stopWatching = watchDownload(
           existing?.wingetId ?? app.wingetId,
           url,
@@ -110,6 +131,7 @@ export async function installApplication(
         hooks.onProgress('installing', null)
       }
     }, winget.signal)
+    if (refused) return refused
     return winget.signal.aborted ? { status: 'failed', message: stalled } : explainExitCode(code)
   } finally {
     stopWatching?.()
@@ -125,13 +147,17 @@ export async function installApplication(
 export async function prepareInstall(app: Application, existing: InstalledInfo | undefined, hooks: WorkHooks): Promise<Outcome | null> {
   if (planFor(app, existing) === 'none' || app.direct || app.source === 'msstore') return null
   const wingetId = existing?.wingetId ?? app.wingetId
-  const { output } = await runWinget([
+  const { code, output } = await runWinget([
     'show', '--id', wingetId, '--exact', '--source', 'winget', '--disable-interactivity', '--accept-source-agreements',
   ])
   const installer = parseInstaller(output)
   const plain = (version: string) => version.replace(/(\.0)+$/, '')
-  // Without these details winget downloads it itself, and an application that is up to date needs nothing.
-  if (!installer || (existing?.version && plain(existing.version) === plain(installer.version))) return null
+  if (!installer) {
+    return code ? explainExitCode(code) : { status: 'failed', message: 'NEXUS could not check where this download comes from.' }
+  }
+  // An application that is up to date needs nothing.
+  if (existing?.version && plain(existing.version) === plain(installer.version)) return null
+  if (!isOfficial(app, installer.url)) return refuse(app, installer.url)
 
   hooks.onLine(`Downloading ${installer.url}`)
   const dir = path.join(os.tmpdir(), 'WinGet', `${wingetId}.${installer.version}`)
@@ -139,6 +165,10 @@ export async function prepareInstall(app: Application, existing: InstalledInfo |
   await mkdir(dir, { recursive: true })
   try {
     const response = await fetch(installer.url)
+    if (!isOfficial(app, response.url, true)) {
+      await response.body?.cancel()
+      return refuse(app, response.url)
+    }
     if (response.status === 429) {
       await response.body?.cancel()
       return { status: 'failed', message: 'The download server is limiting this connection. Wait a few minutes, then retry.' }
@@ -149,6 +179,7 @@ export async function prepareInstall(app: Application, existing: InstalledInfo |
     const message = error instanceof Error ? error.message : String(error)
     if (message === stalled) return { status: 'failed', message }
     // winget may still get through, for example behind a proxy that only Windows knows about.
+    // shortcut: winget does not say if that address passes it on, stop here instead if another publisher turns to mirrors
     hooks.onLine(`NEXUS could not download it (${message}), so winget will try.`)
     return null
   }

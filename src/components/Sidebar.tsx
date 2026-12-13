@@ -1,5 +1,6 @@
 import {
-  CodeXml, Gamepad2, Globe, LayoutDashboard, LayoutGrid, MessagesSquare, Music, Settings, ShieldCheck, Trash2, Wrench,
+  CodeXml, Gamepad2, Globe, LayoutDashboard, LayoutGrid, MessagesSquare, MonitorCog, Music, Settings, ShieldCheck, Trash2,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { applications, categories } from '../data/applications.ts'
@@ -14,6 +15,7 @@ export const categoryIcons: Record<CategoryId, LucideIcon> = {
   games: Gamepad2,
   music: Music,
   security: ShieldCheck,
+  system: MonitorCog,
   utilities: Wrench,
 }
 
@@ -52,12 +54,12 @@ function NavItem({ view, icon: Icon, label, count = 0 }: { view: View; icon: Luc
     <button
       onClick={() => go(view)}
       aria-current={active ? 'page' : undefined}
-      className={`relative flex h-9 items-center gap-3 rounded-lg px-3 text-left transition-colors duration-150 ${
+      className={`relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-left whitespace-nowrap transition-colors duration-150 ${
         active ? 'bg-accent-soft font-semibold text-ink' : 'text-dim hover:bg-raised hover:text-ink'
       }`}
     >
       {active && <span className="absolute inset-y-2.5 left-0 w-[3px] rounded-full bg-accent" />}
-      <Icon size={17} className={active ? 'text-accent' : ''} />
+      <Icon size={17} className={`shrink-0 ${active ? 'text-accent' : ''}`} />
       {label}
       {count > 0 && (
         <span
