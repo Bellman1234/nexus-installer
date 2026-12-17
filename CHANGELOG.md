@@ -2,6 +2,13 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.6.0
+
+- New on the Dashboard: NEXUS recognizes your graphics card, mouse, keyboard and headset, and suggests the app that belongs to them.
+- New category, Device Apps, with NVIDIA App, Logitech G HUB, Razer Synapse, Corsair iCUE, SteelSeries GG, Elgato Stream Deck and HyperX NGENUITY.
+- New page, Checkup: shows what can slow games down, such as a display below its full speed or an old graphics driver. It only looks, and changes nothing.
+- New page, Windows Cleanup: turn off ads and suggestions in Windows, and remove apps that came with it. You can turn everything back on, and install the apps again from the Microsoft Store.
+
 ## 1.5.0
 
 - New category, System & Windows Tools, with HWiNFO, Microsoft PowerToys and Rufus.

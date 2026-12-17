@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { judge, type Readings } from '../electron/services/checkup.ts'
 import { addFromPrograms, matchInstalled } from '../electron/services/detection.ts'
+import { matchDevices } from '../electron/services/devices.ts'
 import {
   downloadUrl, explainExitCode, installApplication, installArgs, isOfficial, parseInstaller, saveDownload, watchDownload,
 } from '../electron/services/installer.ts'
 import { findLeftovers } from '../electron/services/leftovers.ts'
-import { isBroken, isProtected, resolvePrograms, uninstallCommand, uninstallProgram, type ProgramEntry } from '../electron/services/programs.ts'
+import {
+  isBroken, isPreinstalled, isProtected, resolvePrograms, uninstallCommand, uninstallProgram, type ProgramEntry,
+} from '../electron/services/programs.ts'
 import { Queue, resolveApplications, type Outcome } from '../electron/services/queue.ts'
 import { planShortcut } from '../electron/services/shortcut.ts'
 import { createList, readList } from '../electron/services/software-list.ts'
 import { cleanStored } from '../electron/services/storage.ts'
 import { isNewer, readRelease } from '../electron/services/updater.ts'
+import { describeSwitches, listWindowsSettings, setWindowsSetting } from '../electron/services/windows-settings.ts'
 import { createLineReader, parseUpgrade } from '../electron/services/winget.ts'
 import { applicationById, applications, planFor } from '../src/data/applications.ts'
 import type { QueueState } from '../src/types/index.ts'
@@ -25,7 +31,7 @@ const noHooks = { onLine() {}, onProgress() {}, onMessage() {}, signal: new Abor
 
 test('every catalog entry is unique and has a logo', () => {
   const logos = readdirSync(new URL('../src/assets/logos', import.meta.url)).map((file) => file.replace(/\.\w+$/, ''))
-  assert.equal(applications.length, 39)
+  assert.equal(applications.length, 46)
   assert.equal(applicationById.size, applications.length)
   assert.equal(new Set(applications.map(({ wingetId }) => wingetId)).size, applications.length)
   assert.deepEqual(applications.map(({ id }) => id).sort(), logos.sort())
@@ -467,4 +473,101 @@ test('only a newer version signed with the right key counts as an update', () =>
   assert.throws(() => readRelease(JSON.stringify({ ...good, manifest: good.manifest.replace('1.2.0', '9.9.9') }), key), /not signed/)
   assert.throws(() => readRelease(JSON.stringify({ manifest: good.manifest }), key), /not signed/)
   assert.throws(() => readRelease(JSON.stringify(seal({ version: '../../evil' })), key), /invalid version/)
+})
+
+test('a device is named only when its application is certain', () => {
+  const usb = (vendor: string, ...names: (string | null)[]) => ({ vendor, names })
+  const apps = (...devices: ReturnType<typeof usb>[]) => matchDevices({ graphics: [], usb: devices }).map(({ app }) => app)
+
+  assert.deepEqual(
+    matchDevices({
+      graphics: ['NVIDIA GeForce GTX 1660 SUPER', 'Intel(R) UHD Graphics 770'],
+      usb: [usb('046D', 'USB Receiver', 'LIGHTSPEED Receiver'), usb('03F0', 'HyperX Cloud III', 'USB Composite Device')],
+    }),
+    [
+      { app: 'nvidia', kind: 'graphics', name: 'GeForce GTX 1660 SUPER' },
+      { app: 'ghub', kind: 'other', name: 'Logitech LIGHTSPEED Receiver' },
+      { app: 'ngenuity', kind: 'headset', name: 'HyperX Cloud III' },
+    ],
+  )
+  // An office mouse, an HP printer, HyperX gear that needs the newer application, and a maker without one in the catalog.
+  assert.deepEqual(apps(usb('046D', 'MX Master 3S'), usb('03F0', 'HP LaserJet'), usb('31E3', 'Wooting 60HE+')), [])
+  for (const name of ['HyperX Pulsefire Haste 3', 'HyperX Cloud Stinger 3 Wireless', 'HyperX Cloud Alpha 2 Wireless', 'HyperX SoloCast 2']) {
+    assert.deepEqual(apps(usb('03F0', name)), [], name)
+  }
+  for (const name of ['HyperX Pulsefire Haste 2', 'HyperX Cloud Alpha Wireless', 'HyperX Alloy Origins Core', 'HyperX QuadCast S']) {
+    assert.deepEqual(apps(usb('0951', name)), ['ngenuity'], name)
+  }
+  // Two devices for one application share a row, and a device without a name of its own still counts.
+  assert.deepEqual(matchDevices({ graphics: [], usb: [usb('1532', 'Razer Viper V3 Pro'), usb('1532', 'Razer BlackWidow V4')] }), [
+    { app: 'synapse', kind: 'mouse', name: 'Razer Viper V3 Pro, Razer BlackWidow V4' },
+  ])
+  assert.deepEqual(matchDevices({ graphics: [], usb: [usb('1B1C', null, 'USB Composite Device')] }), [
+    { app: 'icue', kind: 'other', name: 'Corsair device' },
+  ])
+})
+
+test('the checkup says only what the readings show', () => {
+  const now = new Date('2026-12-14')
+  const nothing: Readings = { displays: [], memory: [], graphics: [], temperature: null }
+  const look = (part: Partial<Readings>) => judge({ ...nothing, ...part }, now)
+  const stick = (now: number, most: number) => ({ bytes: 8 * 2 ** 30, now, most })
+
+  assert.deepEqual(look({}), [])
+  assert.deepEqual(look({ displays: [{ now: 59, most: 60 }, { now: 144, most: 144 }] })[0].good, true)
+  assert.match(look({ displays: [{ now: 60, most: 240 }] })[0].detail, /^Your display is at 60 Hz, but it can show 240 Hz$/)
+  assert.match(look({ displays: [{ now: 60, most: 240 }, { now: 144, most: 144 }] })[0].detail, /^One display is at 60 Hz/)
+  assert.match(look({ displays: [{ now: 60, most: 240 }, { now: 60, most: 144 }] })[0].detail, /240 Hz and 144 Hz$/)
+  assert.deepEqual(look({ displays: [{ now: 1, most: 60 }] }), [])
+
+  assert.equal(look({ memory: [stick(3200, 3200), stick(3200, 3200)] })[0].result, '3200 MHz')
+  const slow = look({ memory: [stick(2133, 3200), stick(2133, 3600)] })[0]
+  assert.equal(slow.good, false)
+  assert.match(slow.detail, /^16 GB at 2133 MHz of 3200\./)
+  assert.deepEqual(look({ memory: [stick(0, 3200)] }), [])
+
+  // The separate card counts on a laptop with two, and remote desktops are no card at all.
+  const driver = look({ graphics: [{ name: 'Intel(R) Iris(R) Xe Graphics', date: '2020-01-01' }, { name: 'NVIDIA GeForce RTX 4060', date: '2026-12-01' }] })[0]
+  assert.deepEqual([driver.good, driver.result], [true, 'Recent'])
+  assert.equal(look({ graphics: [{ name: 'NVIDIA GeForce GTX 1660 SUPER', date: '2026-07-22' }] })[0].result, '4 months old')
+  assert.deepEqual(look({ graphics: [{ name: 'Microsoft Remote Display Adapter', date: '2006-06-21' }, { name: 'AMD Radeon RX 7800 XT', date: null }] }), [])
+
+  assert.equal(look({ temperature: { name: 'NVIDIA GeForce GTX 1660 SUPER', celsius: 60 } })[0].good, true)
+  assert.equal(look({ temperature: { name: 'NVIDIA GeForce GTX 1660 SUPER', celsius: 89 } })[0].good, false)
+})
+
+test('a Windows setting counts as off only when all of it is off, and unknown ones are refused', async () => {
+  const on = (off: string[]) => describeSwitches(off).filter((setting) => setting.on).map(({ id }) => id)
+  assert.deepEqual(on([]), ['start', 'promoted', 'tips', 'explorer', 'settings'])
+  assert.deepEqual(on(['Start_IrisRecommendations', 'SubscribedContent-338393Enabled']), ['promoted', 'tips', 'explorer', 'settings'])
+  for (const request of [null, {}, { id: 'start' }, { id: 'start', on: 'no' }, { id: '..\\Run', on: true }]) {
+    await assert.rejects(setWindowsSetting(request), /does not know/)
+  }
+})
+
+test('only preinstalled apps from the list can be removed, and they stay out of software lists', () => {
+  const store = (storePackage: string, hidden = false): ProgramEntry => ({
+    id: `Store\\${storePackage}_1.0.0.0_x64__8wekyb3d8bbwe`, name: storePackage, publisher: 'Microsoft Corporation', version: '1.0.0.0',
+    sizeKb: 0, location: '', icon: '', uninstall: '', storePackage, hidden,
+  })
+  const clipchamp = store('Clipchamp.Clipchamp')
+  assert.ok(isPreinstalled(clipchamp) && !isProtected(clipchamp))
+  for (const other of [store('Microsoft.WindowsStore'), store('Microsoft.WindowsCalculator'), store('Microsoft.BingNews', true), { ...store(''), name: 'Clipchamp.Clipchamp' }]) {
+    assert.ok(isProtected(other), other.name)
+    assert.throws(() => resolvePrograms([other.id], [other]), /protected/)
+  }
+  assert.deepEqual(createList({}, [clipchamp]).otherPrograms, [])
+})
+
+test('an application that winget may not update is left to update itself', () => {
+  const installed = matchInstalled([{ PackageIdentifier: 'Corsair.iCUE.5', Version: '5.50' }, { PackageIdentifier: 'Logitech.GHUB', Version: '2026.1' }])
+  assert.equal(planFor(app('icue'), installed.icue), 'none')
+  assert.equal(planFor(app('ghub'), installed.ghub), 'update')
+})
+
+test('Windows settings are read the way Windows itself reports them', { skip: process.platform !== 'win32' }, async () => {
+  const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'
+  const { stdout } = spawnSync('reg.exe', ['query', key, '/v', 'Start_IrisRecommendations'], { encoding: 'utf8' })
+  const settings = await listWindowsSettings()
+  assert.equal(settings.find(({ id }) => id === 'start')?.on, !/0x0\b/.test(stdout))
 })

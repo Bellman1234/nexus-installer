@@ -1,6 +1,6 @@
 import { applicationById, applications } from '../../src/data/applications.ts'
 import type { InstalledMap } from '../../src/types/index.ts'
-import { isApplication, isProtected, type ProgramEntry } from './programs.ts'
+import { isApplication, isPreinstalled, isProtected, type ProgramEntry } from './programs.ts'
 
 export interface SoftwareList {
   /** Catalog ids. */
@@ -11,7 +11,9 @@ export interface SoftwareList {
 
 /** Describes what is on this PC, for a file that NEXUS can open on another one. */
 export function createList(installed: InstalledMap, programs: ProgramEntry[]): SoftwareList {
-  const others = programs.filter((program) => !isProtected(program) && !applications.some((app) => isApplication(app, program)))
+  const others = programs.filter(
+    (program) => !isProtected(program) && !isPreinstalled(program) && !applications.some((app) => isApplication(app, program)),
+  )
   return {
     applications: Object.keys(installed),
     otherPrograms: [...new Set(others.map(({ name }) => name))].sort((a, b) => a.localeCompare(b)),

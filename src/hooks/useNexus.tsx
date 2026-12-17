@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type {
-  CategoryId, HistoryEntry, InstalledMap, LogEntry, NexusApi, NexusUpdate, OpenedList, Program, QueueState, Settings, Snapshot,
+  CategoryId, CheckResult, Device, HistoryEntry, InstalledMap, LogEntry, NexusApi, NexusUpdate, OpenedList, Program, QueueState, Settings, Snapshot,
 } from '../types/index.ts'
 
 declare global {
@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-export type View = 'dashboard' | 'all' | CategoryId | 'uninstall' | 'settings' | 'queue'
+export type View = 'dashboard' | 'all' | CategoryId | 'checkup' | 'cleanup' | 'uninstall' | 'settings' | 'queue'
 
 /** Electron wraps errors from the main process in text that means nothing to a reader. */
 export function errorText(error: unknown): string {
@@ -42,6 +42,9 @@ function useNexusState(snapshot: Snapshot) {
   const [winget, setWinget] = useState<string | null>()
   const [installed, setInstalled] = useState<InstalledMap>()
   const [updates, setUpdates] = useState<Record<string, string>>()
+  const [devices, setDevices] = useState<Device[]>([])
+  const [checkup, setCheckup] = useState<CheckResult[]>()
+  const [checking, setChecking] = useState(false)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -83,7 +86,22 @@ function useNexusState(snapshot: Snapshot) {
     [attempt],
   )
 
+  const runCheckup = useCallback(
+    () =>
+      attempt(async () => {
+        setChecking(true)
+        try {
+          setCheckup(await window.nexus.runCheckup())
+        } finally {
+          setChecking(false)
+        }
+      }),
+    [attempt],
+  )
+
   useEffect(() => void refresh(), [refresh])
+  // Without an answer, the Dashboard simply has nothing to suggest.
+  useEffect(() => void window.nexus.findDevices().then(setDevices, () => {}), [])
   useEffect(() => void window.nexus.checkNexusUpdate(true).then(setNexusUpdate), [])
   useEffect(() => window.nexus.onLog((entry) => setLogs((all) => [...all.slice(-999), entry])), [])
   const wasRunning = useRef(snapshot.queue.running)
@@ -120,12 +138,15 @@ function useNexusState(snapshot: Snapshot) {
       }
     })
 
+  // Uninstall and Windows Cleanup share one queue, but each only removes what it shows.
+  const removable = programs?.filter((program) => !!program.preinstalled === (view === 'cleanup'))
+
   return {
     version: snapshot.version,
     canStartWithWindows: snapshot.canStartWithWindows,
     view, query, selected, settings, history, queue, logs, winget, installed, updates, starting, error,
-    marked, programs, loadingPrograms, nexusUpdate, openedList,
-    setQuery, refresh, attempt, loadPrograms,
+    marked, programs, removable, loadingPrograms, nexusUpdate, openedList, devices, checkup, checking,
+    setQuery, refresh, attempt, loadPrograms, runCheckup,
     dismissError: () => setError(undefined),
     go(next: View) {
       setQuery('')

@@ -5,7 +5,7 @@ import { AppLogo } from './Logos.tsx'
 
 /** Always visible at the bottom of the window. */
 export function InstallBar({ onInstall, onUninstall }: { onInstall: () => void; onUninstall: () => void }) {
-  const { selected, clearSelection, programs, marked, clearMarked, queue, view, go, winget, installed, starting } = useNexus()
+  const { selected, clearSelection, removable, marked, clearMarked, queue, view, go, winget, installed, starting } = useNexus()
 
   if (queue.running) {
     const finished = queue.items.filter((item) => ['success', 'failed', 'skipped'].includes(item.status)).length
@@ -28,11 +28,12 @@ export function InstallBar({ onInstall, onUninstall }: { onInstall: () => void; 
     )
   }
 
-  if (view === 'uninstall') {
+  if (view === 'uninstall' || view === 'cleanup') {
+    const amount = removable?.filter((program) => marked.has(program.id)).length ?? 0
     return (
       <Bar>
-        <Count amount={marked.size} noun="program" total={programs?.length} onClear={clearMarked} />
-        <button className="btn-primary ml-auto" disabled={marked.size === 0 || starting} onClick={onUninstall}>
+        <Count amount={amount} noun={view === 'cleanup' ? 'app' : 'program'} total={removable?.length} onClear={clearMarked} />
+        <button className="btn-primary ml-auto" disabled={amount === 0 || starting} onClick={onUninstall}>
           <Trash2 size={16} /> Uninstall Selected
         </button>
       </Bar>

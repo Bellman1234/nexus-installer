@@ -24,7 +24,7 @@ export function matchInstalled(packages: WingetPackage[]): InstalledMap {
       packages.find((pkg) => app.replaces?.test(pkg.PackageIdentifier))
     if (found) {
       const version = found.Version && found.Version !== 'Unknown' ? found.Version : null
-      installed[app.id] = { version, wingetId: found.PackageIdentifier }
+      installed[app.id] = { version, wingetId: app.updatesItself ? null : found.PackageIdentifier }
     }
   }
   return installed
@@ -36,7 +36,7 @@ export function addFromPrograms(installed: InstalledMap, programs: ProgramEntry[
   for (const app of applications) {
     const found = all[app.id] ? undefined : programs.find((program) => isApplication(app, program))
     if (found) {
-      const wingetId = app.source === 'msstore' ? null : (app.displayNameWingetId ?? app.wingetId)
+      const wingetId = app.source === 'msstore' || app.updatesItself ? null : (app.displayNameWingetId ?? app.wingetId)
       all[app.id] = { version: found.version || null, wingetId }
     }
   }

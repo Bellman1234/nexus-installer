@@ -1,6 +1,6 @@
 import {
-  CodeXml, Gamepad2, Globe, LayoutDashboard, LayoutGrid, MessagesSquare, MonitorCog, Music, Settings, ShieldCheck, Trash2,
-  Wrench,
+  Activity, BrushCleaning, CodeXml, Gamepad2, Globe, LayoutDashboard, LayoutGrid, MessagesSquare, MonitorCog, Mouse, Music,
+  Settings, ShieldCheck, Trash2, Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { applications, categories } from '../data/applications.ts'
@@ -12,6 +12,7 @@ export const categoryIcons: Record<CategoryId, LucideIcon> = {
   browsers: Globe,
   communications: MessagesSquare,
   development: CodeXml,
+  devices: Mouse,
   games: Gamepad2,
   music: Music,
   security: ShieldCheck,
@@ -20,7 +21,8 @@ export const categoryIcons: Record<CategoryId, LucideIcon> = {
 }
 
 export function Sidebar() {
-  const { selected, marked } = useNexus()
+  const { selected, marked, programs = [] } = useNexus()
+  const ticked = programs.filter((program) => marked.has(program.id))
   return (
     <nav aria-label="Main" className="flex flex-col gap-0.5 border-r border-line bg-side px-3 pb-4">
       <div className="drag -mx-3 mb-3 flex h-[52px] shrink-0 items-center gap-2.5 px-5">
@@ -40,7 +42,9 @@ export function Sidebar() {
         />
       ))}
       <div className="mt-auto flex flex-col gap-0.5">
-        <NavItem view="uninstall" icon={Trash2} label="Uninstall" count={marked.size} />
+        <NavItem view="checkup" icon={Activity} label="Checkup" />
+        <NavItem view="cleanup" icon={BrushCleaning} label="Windows Cleanup" count={ticked.filter((program) => program.preinstalled).length} />
+        <NavItem view="uninstall" icon={Trash2} label="Uninstall" count={ticked.filter((program) => !program.preinstalled).length} />
         <NavItem view="settings" icon={Settings} label="Settings" />
       </div>
     </nav>
@@ -54,7 +58,7 @@ function NavItem({ view, icon: Icon, label, count = 0 }: { view: View; icon: Luc
     <button
       onClick={() => go(view)}
       aria-current={active ? 'page' : undefined}
-      className={`relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-left whitespace-nowrap transition-colors duration-150 ${
+      className={`relative flex h-9 shrink-0 items-center [@media(max-height:680px)]:h-[30px] gap-2.5 rounded-lg px-3 text-left whitespace-nowrap transition-colors duration-150 ${
         active ? 'bg-accent-soft font-semibold text-ink' : 'text-dim hover:bg-raised hover:text-ink'
       }`}
     >

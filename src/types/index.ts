@@ -1,4 +1,4 @@
-export type CategoryId = 'browsers' | 'communications' | 'development' | 'games' | 'music' | 'security' | 'system' | 'utilities'
+export type CategoryId = 'browsers' | 'communications' | 'development' | 'devices' | 'games' | 'music' | 'security' | 'system' | 'utilities'
 
 /** For an application whose winget package does not really install it. */
 export interface DirectDownload {
@@ -40,6 +40,8 @@ export interface Application {
   location?: string
   /** The installer has no silent mode. */
   opensWindow?: boolean
+  /** Its publisher does not let winget update it. */
+  updatesItself?: boolean
   direct?: DirectDownload
 }
 
@@ -60,6 +62,8 @@ export interface Program {
   sizeKb: number | null
   /** Image data, or null when it has no icon. */
   icon: string | null
+  /** It came with Windows. Windows Cleanup shows it instead of Uninstall. */
+  preinstalled?: boolean
 }
 
 export type ItemStatus = 'waiting' | 'downloading' | 'installing' | 'uninstalling' | 'success' | 'failed' | 'skipped'
@@ -111,6 +115,34 @@ export interface Snapshot {
   queue: QueueState
 }
 
+export type DeviceKind = 'graphics' | 'mouse' | 'keyboard' | 'headset' | 'other'
+
+/** Hardware on this PC that an application in the catalog belongs to. */
+export interface Device {
+  kind: DeviceKind
+  name: string
+  /** Catalog id of its application. */
+  app: string
+}
+
+/** One thing the Checkup looked at. NEXUS never changes any of it. */
+export interface CheckResult {
+  id: 'displays' | 'memory' | 'driver' | 'temperature'
+  /** false when it can slow games down. */
+  good: boolean
+  /** A few words, such as "Full speed". */
+  result: string
+  detail: string
+}
+
+/** Something in Windows that shows ads or suggestions, and can be switched back on at any time. */
+export interface WindowsSetting {
+  id: string
+  name: string
+  description: string
+  on: boolean
+}
+
 /** A newer version of NEXUS itself. */
 export interface NexusUpdate {
   version: string
@@ -126,7 +158,7 @@ export interface OpenedList {
   others: string[]
 }
 
-export type ExternalLink = 'winget-store' | 'winget-docs' | 'nexus-releases'
+export type ExternalLink = 'winget-store' | 'winget-docs' | 'nexus-releases' | 'display-settings'
 
 /** Everything the interface can ask the main process to do. */
 export interface NexusApi {
@@ -144,6 +176,13 @@ export interface NexusApi {
   removeLeftovers(paths: string[]): Promise<string[]>
   /** Takes a Broken program off Windows' list after saving a copy, then looks for its leftovers. */
   removeFromList(id: string): Promise<void>
+  /** Hardware that has its own application in the catalog. */
+  findDevices(): Promise<Device[]>
+  /** Looks for what can slow games down. Reads only. */
+  runCheckup(): Promise<CheckResult[]>
+  listWindowsSettings(): Promise<WindowsSetting[]>
+  /** Resolves to what Windows says afterwards. */
+  setWindowsSetting(id: string, on: boolean): Promise<WindowsSetting[]>
   stopQueue(): Promise<void>
   /** Stops waiting for the program that is being uninstalled. */
   skipCurrent(): Promise<void>

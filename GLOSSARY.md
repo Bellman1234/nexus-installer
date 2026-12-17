@@ -12,8 +12,12 @@ _Avoid_: package, tool
 Software that is already on this PC, whether or not it is in the Catalog. Programs are what NEXUS uninstalls.
 
 **Protected**:
-A Program the PC may need to work, such as a driver or anything from Microsoft. NEXUS neither shows nor removes it.
+A Program the PC may need to work, such as a driver or anything from Microsoft that is not a Preinstalled app. NEXUS neither shows nor removes it.
 _Avoid_: locked, system app
+
+**Preinstalled app**:
+A Program from a short, fixed list of apps that came with Windows and can be installed again from the Microsoft Store. The only Microsoft software NEXUS removes.
+_Avoid_: bloatware, junk
 
 **Broken program**:
 A Program that Windows still lists although its own uninstaller is gone. NEXUS can only take it off Windows' list, after saving a copy that puts it back.
@@ -32,6 +36,14 @@ _Avoid_: mirror, trusted site
 
 **Category**:
 One of the groups the Catalog is divided into.
+
+**Device**:
+Hardware on this PC, such as a graphics card or a headset, that an Application in the Catalog belongs to. NEXUS names a Device only when it is sure of it.
+_Avoid_: gear, peripheral
+
+**Checkup**:
+A look at what can slow games down on this PC. It never changes anything.
+_Avoid_: scan, optimization, boost
 
 **Selection**:
 The Applications or Programs a person has ticked but not yet confirmed. It starts empty.

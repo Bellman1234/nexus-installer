@@ -1,21 +1,15 @@
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Checkbox } from '../components/Checkbox.tsx'
-import { ProgramIcon } from '../components/Logos.tsx'
+import { ProgramRow } from '../components/ProgramRow.tsx'
 import { useNexus } from '../hooks/useNexus.tsx'
-
-function formatSize(sizeKb: number): string {
-  const megabytes = sizeKb / 1024
-  return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(megabytes))} MB`
-}
 
 /** Programs on this PC. The search field at the top filters this list. */
 export function Uninstall() {
-  const { programs, loadPrograms, loadingPrograms, marked, toggleMarked, query } = useNexus()
+  const { removable, loadPrograms, loadingPrograms, query } = useNexus()
   useEffect(() => void loadPrograms(), [loadPrograms])
   const [order, setOrder] = useState<'name' | 'size'>('name')
   const search = query.trim().toLowerCase()
-  const shown = programs
+  const shown = removable
     ?.filter(({ name, publisher }) => `${name}\n${publisher}`.toLowerCase().includes(search))
     // The list comes sorted by name, which sort() keeps among programs of the same size.
     .sort((a, b) => (order === 'size' ? (b.sizeKb ?? -1) - (a.sizeKb ?? -1) : 0))
@@ -62,23 +56,7 @@ export function Uninstall() {
       ) : (
         <ul className="panel mt-6 divide-y divide-line overflow-hidden">
           {shown.map((program) => (
-            <li key={program.id}>
-              <label
-                className={`group flex items-center gap-4 px-5 py-3 transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent ${
-                  marked.has(program.id) ? 'bg-accent-soft' : 'hover:bg-raised'
-                }`}
-              >
-                <Checkbox label={program.name} checked={marked.has(program.id)} onChange={() => toggleMarked(program.id)} />
-                <ProgramIcon icon={program.icon} size={38} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{program.name}</span>
-                  <span className="block truncate text-[13px] text-dim">
-                    {[program.publisher, program.version].filter(Boolean).join(', ')}
-                  </span>
-                </span>
-                {program.sizeKb && <span className="text-[13px] text-dim tabular-nums">{formatSize(program.sizeKb)}</span>}
-              </label>
-            </li>
+            <ProgramRow key={program.id} program={program} />
           ))}
         </ul>
       )}

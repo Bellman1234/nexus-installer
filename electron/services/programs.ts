@@ -24,7 +24,23 @@ export interface ProgramEntry {
   hidden: boolean
 }
 
+/** Preinstalled apps, by package name. Each one can be installed again from the Microsoft Store, and Windows works without it. */
+const preinstalledApps = [
+  'Clipchamp.Clipchamp',
+  'Microsoft.BingNews',
+  'Microsoft.BingWeather',
+  'Microsoft.Copilot',
+  'Microsoft.MicrosoftOfficeHub',
+  'Microsoft.MicrosoftSolitaireCollection',
+  'Microsoft.PowerAutomateDesktop',
+  'Microsoft.Todos',
+  'Microsoft.WindowsFeedbackHub',
+  'Microsoft.ZuneVideo',
+  'MicrosoftCorporationII.QuickAssist',
+]
+
 const listScript = `
+$preinstalled = '${preinstalledApps.join("', '")}'
 $roots = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
   'HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
   'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
@@ -54,7 +70,8 @@ try {
     if ($app.AppID -match '^(.+)!' -and -not $titles[$Matches[1]]) { $titles[$Matches[1]] = $app.Name }
   }
   $list += @(foreach ($package in Get-AppxPackage) {
-    if ($package.IsFramework -or $package.IsResourcePackage -or $package.Publisher -match 'O=Microsoft Corporation') { continue }
+    if ($package.IsFramework -or $package.IsResourcePackage) { continue }
+    if ($package.Publisher -match 'O=Microsoft Corporation' -and $package.Name -notin $preinstalled) { continue }
     $about = (Get-AppxPackageManifest $package).Package.Properties
     $title = $titles[$package.PackageFamilyName]
     [pscustomobject]@{
@@ -91,8 +108,14 @@ const hardwareMakers =
 const systemNames =
   /^(microsoft|windows)\b|^cisco (eap-fast|leap|peap) module$|\b(drivers?|chipset|firmware|redistributables?|runtimes?|run time)\b/i
 
+/** It came with Windows, and is the only Microsoft software NEXUS removes. */
+export function isPreinstalled(program: ProgramEntry): boolean {
+  return preinstalledApps.includes(program.storePackage)
+}
+
 /** True for what the PC may need to work. NEXUS neither shows nor removes these. */
 export function isProtected(program: ProgramEntry): boolean {
+  if (isPreinstalled(program)) return program.hidden
   return (
     program.hidden ||
     /\bmicrosoft\b/i.test(program.publisher) ||

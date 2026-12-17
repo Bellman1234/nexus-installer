@@ -1,8 +1,10 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Gpu, Headphones, Keyboard, Mouse, Usb, type LucideIcon } from 'lucide-react'
+import { Checkbox } from '../components/Checkbox.tsx'
 import { AppLogo } from '../components/Logos.tsx'
 import { categoryIcons } from '../components/Sidebar.tsx'
 import { applicationById, applications, categories } from '../data/applications.ts'
 import { useNexus } from '../hooks/useNexus.tsx'
+import type { DeviceKind } from '../types/index.ts'
 
 const featured = [
   'firefox', 'discord', 'steam', 'vscode', 'brave', 'telegram', 'git', 'epic', 'nodejs', 'everything', 'chrome', 'claude',
@@ -67,26 +69,67 @@ export function Dashboard() {
             })}
           </div>
         </section>
-        <section>
-          <h2 className="mb-3 text-base font-semibold">Recently installed</h2>
-          {history.length === 0 ? (
-            <p className="panel p-4 leading-relaxed text-dim">Software you install with NEXUS will show up here.</p>
-          ) : (
-            <ul className="panel divide-y divide-line px-4">
-              {history.slice(0, 5).map(({ id, at }) => (
-                <li key={id} className="flex items-center gap-3 py-2.5">
-                  <AppLogo id={id} size={32} />
-                  <span className="min-w-0 flex-1 truncate font-medium">{applicationById.get(id)?.name}</span>
-                  <time className="text-xs text-dim">
-                    {new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="grid content-start gap-8">
+          <Devices />
+          <section>
+            <h2 className="mb-3 text-base font-semibold">Recently installed</h2>
+            {history.length === 0 ? (
+              <p className="panel p-4 leading-relaxed text-dim">Software you install with NEXUS will show up here.</p>
+            ) : (
+              <ul className="panel divide-y divide-line px-4">
+                {history.slice(0, 5).map(({ id, at }) => (
+                  <li key={id} className="flex items-center gap-3 py-2.5">
+                    <AppLogo id={id} size={32} />
+                    <span className="min-w-0 flex-1 truncate font-medium">{applicationById.get(id)?.name}</span>
+                    <time className="text-xs text-dim">
+                      {new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </div>
+  )
+}
+
+const deviceIcons: Record<DeviceKind, LucideIcon> = {
+  graphics: Gpu,
+  mouse: Mouse,
+  keyboard: Keyboard,
+  headset: Headphones,
+  other: Usb,
+}
+
+/** Applications for the hardware on this PC. Gone once they are all installed. */
+function Devices() {
+  const { devices, installed, selected, toggle } = useNexus()
+  const missing = installed ? devices.filter(({ app }) => !installed[app]) : []
+  if (missing.length === 0) return null
+  return (
+    <section>
+      <h2 className="mb-3 text-base font-semibold">For your devices</h2>
+      <ul className="panel divide-y divide-line px-4">
+        {missing.map(({ app, name, kind }) => {
+          const Icon = deviceIcons[kind]
+          const label = applicationById.get(app)?.name ?? name
+          return (
+            <li key={app}>
+              <label className="group flex items-center gap-4 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-accent">
+                <Icon size={20} className="shrink-0 text-accent" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{label}</span>
+                  <span className="block truncate text-xs text-dim">{name}</span>
+                </span>
+                <Checkbox label={label} checked={selected.has(app)} onChange={() => toggle(app)} />
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

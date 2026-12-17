@@ -9,6 +9,8 @@ import { UninstallDialog } from './components/UninstallDialog.tsx'
 import { UpdateDialog } from './components/UpdateDialog.tsx'
 import { useNexus } from './hooks/useNexus.tsx'
 import { Catalog } from './pages/Catalog.tsx'
+import { Checkup } from './pages/Checkup.tsx'
+import { Cleanup } from './pages/Cleanup.tsx'
 import { Dashboard } from './pages/Dashboard.tsx'
 import { QueueView } from './pages/QueueView.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
@@ -50,6 +52,10 @@ export function App() {
             <SettingsPage />
           ) : view === 'queue' ? (
             <QueueView />
+          ) : view === 'checkup' ? (
+            <Checkup />
+          ) : view === 'cleanup' ? (
+            <Cleanup />
           ) : view === 'uninstall' ? (
             <Uninstall />
           ) : (

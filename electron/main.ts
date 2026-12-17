@@ -5,11 +5,13 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
 import { planFor } from '../src/data/applications.ts'
 import type { NexusUpdate, OpenedList, Program, QueueState, Settings, Snapshot } from '../src/types/index.ts'
+import { runCheckup } from './services/checkup.ts'
 import { checkUpdates, detectInstalled } from './services/detection.ts'
+import { findDevices } from './services/devices.ts'
 import { installApplication, prepareInstall, removeFetched } from './services/installer.ts'
 import { findLeftovers } from './services/leftovers.ts'
 import {
-  isBroken, isProtected, readPrograms, removeFromList, resolvePrograms, uninstallProgram, type ProgramEntry,
+  isBroken, isPreinstalled, isProtected, readPrograms, removeFromList, resolvePrograms, uninstallProgram, type ProgramEntry,
 } from './services/programs.ts'
 import { Queue, resolveApplications } from './services/queue.ts'
 import { planShortcut } from './services/shortcut.ts'
@@ -18,6 +20,7 @@ import { createLog, loadStored, saveStored } from './services/storage.ts'
 import {
   cleanUpAfterUpdate, downloadUpdate, findUpdate, repository, swapAfterExit, type Release,
 } from './services/updater.ts'
+import { listWindowsSettings, setWindowsSetting } from './services/windows-settings.ts'
 import { wingetVersion } from './services/winget.ts'
 
 const devUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL
@@ -30,6 +33,7 @@ const startupFile = portableFile ?? process.execPath
 const links: Record<string, string> = {
   'winget-store': 'ms-windows-store://pdp/?productid=9NBLGGH4NNS1',
   'winget-docs': 'https://learn.microsoft.com/windows/package-manager/winget/',
+  'display-settings': 'ms-settings:display',
   'nexus-releases': `https://github.com/${repository}/releases/latest`,
 }
 
@@ -146,6 +150,7 @@ function start() {
         version: program.version || null,
         sizeKb: program.sizeKb || null,
         icon: await readIcon(program).catch(() => null),
+        preinstalled: isPreinstalled(program),
       })),
     )
   })
@@ -164,7 +169,8 @@ function start() {
           queue.run('uninstall', programs, async (program, hooks) => {
             const outcome = await uninstallProgram(program, hooks)
             if (outcome.broken) broken.set(program.id, program)
-            if (outcome.status !== 'success') return outcome
+            // A Preinstalled app keeps everything in its own folder, which Windows deletes.
+            if (outcome.status !== 'success' || isPreinstalled(program)) return outcome
             removed.set(program.id, program)
             // The program is gone either way, so a failed search only means nothing is offered.
             const leftovers = await readPrograms().then((left) => findLeftovers(program, left)).catch(() => [])
@@ -273,6 +279,10 @@ function start() {
   handle('nexus:check-winget', () => wingetVersion())
   handle('nexus:detect-installed', () => detectInstalled())
   handle('nexus:check-updates', () => checkUpdates())
+  handle('nexus:find-devices', () => findDevices())
+  handle('nexus:run-checkup', () => runCheckup())
+  handle('nexus:list-windows-settings', () => listWindowsSettings())
+  handle('nexus:set-windows-setting', (request) => setWindowsSetting(request))
   handle(
     'nexus:snapshot',
     (): Snapshot => ({
