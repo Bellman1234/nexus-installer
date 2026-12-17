@@ -9,6 +9,8 @@ import { test } from 'node:test'
 import { judge, type Readings } from '../electron/services/checkup.ts'
 import { addFromPrograms, matchInstalled } from '../electron/services/detection.ts'
 import { matchDevices } from '../electron/services/devices.ts'
+import { createReport, hidePerson } from '../electron/services/report.ts'
+import { describeStartup, isProtectedStartup, setStartupApp, switchValue, type StartupEntry } from '../electron/services/startup.ts'
 import {
   downloadUrl, explainExitCode, installApplication, installArgs, isOfficial, parseInstaller, saveDownload, watchDownload,
 } from '../electron/services/installer.ts'
@@ -509,7 +511,7 @@ test('a device is named only when its application is certain', () => {
 
 test('the checkup says only what the readings show', () => {
   const now = new Date('2026-12-14')
-  const nothing: Readings = { displays: [], memory: [], graphics: [], temperature: null }
+  const nothing: Readings = { displays: [], memory: [], graphics: [], temperature: null, cable: null }
   const look = (part: Partial<Readings>) => judge({ ...nothing, ...part }, now)
   const stick = (now: number, most: number) => ({ bytes: 8 * 2 ** 30, now, most })
 
@@ -570,4 +572,68 @@ test('Windows settings are read the way Windows itself reports them', { skip: pr
   const { stdout } = spawnSync('reg.exe', ['query', key, '/v', 'Start_IrisRecommendations'], { encoding: 'utf8' })
   const settings = await listWindowsSettings()
   assert.equal(settings.find(({ id }) => id === 'start')?.on, !/0x0\b/.test(stdout))
+})
+
+test('a problem report never holds the person\'s names, and keeps only the end of a long log', () => {
+  assert.equal(
+    hidePerson('C:\\Users\\Erik\\AppData and c:\\users\\erik\\x by ERIK on GAMING-PC, not Erika', 'Erik', 'GAMING-PC'),
+    'C:\\Users\\<user>\\AppData and c:\\users\\<user>\\x by <user> on <pc>, not Erika',
+  )
+  // A short name is only safe to replace in a path, where it cannot be an ordinary word.
+  assert.equal(hidePerson('C:\\Users\\al\\x, also al dente', 'al', 'pc'), 'C:\\Users\\<user>\\x, also al dente')
+  const log = Array.from({ length: 350 }, (_, i) => `line ${i + 1} C:\\Users\\Erik`).join('\r\n')
+  const report = createReport({ nexus: '1.7.0', windows: '10.0.26200', winget: null, log: { name: 'nexus-install_x.log', text: log }, user: 'Erik', pc: 'PC1' })
+  assert.match(report, /^NEXUS Installer 1\.7\.0\nWindows 10\.0\.26200\nwinget not found\n\nLog nexus-install_x\.log\n\(The first 50 lines are left out\.\)\nline 51 /)
+  assert.ok(report.endsWith('line 350 C:\\Users\\<user>') && !/erik/i.test(report))
+  assert.match(createReport({ nexus: '1', windows: '1', winget: 'v1', log: null, user: 'Erik', pc: 'PC1' }), /No log yet\.$/)
+})
+
+test('a display on the processor\'s graphics is found only on a desktop that has a graphics card', () => {
+  const now = new Date('2026-12-14')
+  const cards = [{ name: 'Intel(R) UHD Graphics 770', date: null }, { name: 'NVIDIA GeForce RTX 4060', date: null }]
+  const cable = (desktop: boolean, ...displays: string[]) =>
+    judge({ displays: [], memory: [], graphics: cards, temperature: null, cable: { desktop, displays } }, now).filter(({ id }) => id === 'cable')
+  assert.deepEqual(cable(true, 'NVIDIA GeForce RTX 4060', 'Intel(R) UHD Graphics 770').map(({ good, result }) => [good, result]), [[false, 'Wrong port']])
+  assert.match(cable(true, 'Intel(R) UHD Graphics 770')[0].detail, /Move its cable to the GeForce RTX 4060\.$/)
+  assert.equal(cable(true, 'NVIDIA GeForce RTX 4060')[0].good, true)
+  assert.deepEqual(cable(false, 'Intel(R) UHD Graphics 770'), [])
+  assert.deepEqual(cable(true), [])
+  // Without processor graphics, or with only it, there is no wrong port. Intel Arc in a processor is no separate card.
+  const only = (names: string[], display: string) =>
+    judge({ displays: [], memory: [], graphics: names.map((name) => ({ name, date: null })), temperature: null, cable: { desktop: true, displays: [display] } }, now)
+  assert.deepEqual(only(['NVIDIA GeForce GTX 1660 SUPER'], 'NVIDIA GeForce GTX 1660 SUPER'), [])
+  assert.deepEqual(only(['Intel(R) Arc(TM) Graphics'], 'Intel(R) Arc(TM) Graphics'), [])
+  assert.equal(only(['AMD Radeon(TM) Graphics', 'AMD Radeon RX 7800 XT'], 'AMD Radeon(TM) Graphics')[0].good, false)
+})
+
+test('startup apps show what Windows says, hide what the PC needs, and refuse unknown requests', async () => {
+  const entry = (fields: Partial<StartupEntry>): StartupEntry => ({
+    everyone: false, place: 'Run', name: 'Steam', file: 'C:\\Program Files (x86)\\Steam\\steam.exe', publisher: 'Valve Corporation', state: null, ...fields,
+  })
+  const apps = describeStartup([
+    entry({ name: 'Steam', state: 3 }),
+    entry({ name: 'Everything 1.5a', state: 2 }),
+    entry({ name: 'CrosshairX.exe - Shortcut.lnk', place: 'StartupFolder' }),
+    entry({ name: 'MicrosoftEdgeAutoLaunch_C93C9796796D1ED1285C1B83D46B45AD', state: 7, publisher: 'Microsoft Corporation' }),
+    entry({ name: 'AnyDesk.lnk', place: 'StartupFolder', everyone: true, state: 6 }),
+  ])
+  assert.deepEqual(apps.map(({ name, on, everyone }) => [name, on, everyone]), [
+    ['AnyDesk', true, true], ['CrosshairX', true, false], ['Everything 1.5a', true, false], ['MicrosoftEdgeAutoLaunch', false, false], ['Steam', false, false],
+  ])
+  assert.equal(apps.find(({ name }) => name === 'AnyDesk')?.id, 'everyone|StartupFolder|AnyDesk.lnk')
+  for (const needed of [
+    entry({ name: 'SecurityHealth', file: 'C:\\Program Files\\Windows Defender\\MSASCuiL.exe', publisher: 'Microsoft Corporation' }),
+    entry({ name: 'RtkAudUService', publisher: 'Realtek Semiconductor' }),
+    entry({ name: 'Something', file: `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\ctfmon.exe` }),
+  ]) {
+    assert.ok(isProtectedStartup(needed), needed.name)
+  }
+  assert.deepEqual(switchValue(true), [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  // 2026-12-17 at midnight UTC, as Windows counts time.
+  const off = switchValue(false, new Date('2026-12-17T00:00:00Z'))
+  assert.equal(off[0], 3)
+  assert.equal(Buffer.from(off.slice(4)).readBigUInt64LE(), (BigInt(Date.parse('2026-12-17T00:00:00Z')) + 11644473600000n) * 10000n)
+  for (const request of [null, {}, { id: 'you|Run|No such app', on: false }]) {
+    await assert.rejects(setStartupApp(request), /no longer starts/)
+  }
 })

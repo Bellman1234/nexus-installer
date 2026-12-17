@@ -2,6 +2,12 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.7.0
+
+- Report a problem: after something fails, or from Settings, NEXUS shows a report you can copy into an issue on GitHub. You see all of it first, your user name is taken out, and you send it yourself.
+- New in Checkup: NEXUS tells you when a display is plugged into the motherboard instead of the graphics card.
+- New in Windows Cleanup: turn off apps that start with Windows, and turn them back on whenever you like.
+
 ## 1.6.0
 
 - New on the Dashboard: NEXUS recognizes your graphics card, mouse, keyboard and headset, and suggests the app that belongs to them.

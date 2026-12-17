@@ -127,7 +127,7 @@ export interface Device {
 
 /** One thing the Checkup looked at. NEXUS never changes any of it. */
 export interface CheckResult {
-  id: 'displays' | 'memory' | 'driver' | 'temperature'
+  id: 'displays' | 'cable' | 'memory' | 'driver' | 'temperature'
   /** false when it can slow games down. */
   good: boolean
   /** A few words, such as "Full speed". */
@@ -141,6 +141,16 @@ export interface WindowsSetting {
   name: string
   description: string
   on: boolean
+}
+
+/** A Program that Windows starts when someone signs in. */
+export interface StartupApp {
+  id: string
+  name: string
+  publisher: string
+  on: boolean
+  /** It starts for everyone on this PC, so Windows asks for permission to change it. */
+  everyone: boolean
 }
 
 /** A newer version of NEXUS itself. */
@@ -158,7 +168,7 @@ export interface OpenedList {
   others: string[]
 }
 
-export type ExternalLink = 'winget-store' | 'winget-docs' | 'nexus-releases' | 'display-settings'
+export type ExternalLink = 'winget-store' | 'winget-docs' | 'nexus-releases' | 'display-settings' | 'startup-settings'
 
 /** Everything the interface can ask the main process to do. */
 export interface NexusApi {
@@ -183,6 +193,13 @@ export interface NexusApi {
   listWindowsSettings(): Promise<WindowsSetting[]>
   /** Resolves to what Windows says afterwards. */
   setWindowsSetting(id: string, on: boolean): Promise<WindowsSetting[]>
+  /** The Problem report, for the person to read before choosing to send it. */
+  createReport(): Promise<string>
+  /** Copies the report that was last created and opens a new issue on GitHub. */
+  sendReport(): Promise<void>
+  listStartupApps(): Promise<StartupApp[]>
+  /** Resolves to what Windows says afterwards. */
+  setStartupApp(id: string, on: boolean): Promise<StartupApp[]>
   stopQueue(): Promise<void>
   /** Stops waiting for the program that is being uninstalled. */
   skipCurrent(): Promise<void>

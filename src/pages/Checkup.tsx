@@ -1,10 +1,11 @@
-import { CircleAlert, CircleCheck, Gpu, LoaderCircle, MemoryStick, Monitor, RefreshCw, Thermometer, type LucideIcon } from 'lucide-react'
+import { Cable, CircleAlert, CircleCheck, Gpu, LoaderCircle, MemoryStick, Monitor, RefreshCw, Thermometer, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { useNexus } from '../hooks/useNexus.tsx'
 import type { CheckResult } from '../types/index.ts'
 
 const subjects: Record<CheckResult['id'], { name: string; icon: LucideIcon }> = {
   displays: { name: 'Displays', icon: Monitor },
+  cable: { name: 'Display cable', icon: Cable },
   memory: { name: 'Memory', icon: MemoryStick },
   driver: { name: 'Graphics driver', icon: Gpu },
   temperature: { name: 'Graphics temperature', icon: Thermometer },

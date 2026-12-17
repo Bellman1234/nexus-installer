@@ -103,7 +103,7 @@ export function isApplication(app: Application, program: ProgramEntry): boolean 
   return program.storePackage ? program.storePackage === app.storePackage : !!app.displayName?.test(program.name)
 }
 
-const hardwareMakers =
+export const hardwareMakers =
   /^(nvidia|advanced micro devices|amd|intel|realtek|qualcomm|mediatek|broadcom|synaptics|elan|dolby|conexant|asmedia)\b/i
 const systemNames =
   /^(microsoft|windows)\b|^cisco (eap-fast|leap|peap) module$|\b(drivers?|chipset|firmware|redistributables?|runtimes?|run time)\b/i

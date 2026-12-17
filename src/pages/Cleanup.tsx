@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { ProgramRow } from '../components/ProgramRow.tsx'
 import { Group, Row, Toggle } from '../components/Rows.tsx'
 import { useNexus } from '../hooks/useNexus.tsx'
-import type { WindowsSetting } from '../types/index.ts'
+import type { StartupApp, WindowsSetting } from '../types/index.ts'
 
 /** Ads, suggestions and apps that came with Windows. */
 export function Cleanup() {
@@ -11,11 +11,15 @@ export function Cleanup() {
   const [windows, setWindows] = useState<WindowsSetting[]>()
   useEffect(() => void attempt(async () => setWindows(await window.nexus.listWindowsSettings())), [attempt])
   useEffect(() => void loadPrograms(), [loadPrograms])
+  const [startup, setStartup] = useState<StartupApp[]>()
+  // Windows takes a few seconds to answer, and a second click before that would undo the first.
+  const [changing, setChanging] = useState<string>()
+  useEffect(() => void attempt(async () => setStartup(await window.nexus.listStartupApps())), [attempt])
 
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="font-display text-2xl font-semibold">Windows Cleanup</h1>
-      <p className="mt-1 text-dim">Turn off what Windows promotes, and remove apps you never asked for.</p>
+      <p className="mt-1 text-dim">Turn off what Windows promotes, choose what starts with it, and remove apps you never asked for.</p>
 
       {windows && (
         <Group title="Ads and suggestions">
@@ -29,6 +33,47 @@ export function Cleanup() {
             </Row>
           ))}
         </Group>
+      )}
+
+      {startup && (
+        <Group title="Apps that start with Windows">
+          {startup.length === 0 && <p className="py-4 text-dim">Nothing starts with Windows.</p>}
+          {startup.map(({ id, name, publisher, on, everyone }) => (
+            <Row
+              key={id}
+              title={name}
+              detail={[publisher, everyone && 'For everyone on this PC. Windows asks for permission to change it.'].filter(Boolean).join('. ')}
+            >
+              <Toggle
+                label={name}
+                checked={on}
+                disabled={changing !== undefined}
+                onChange={(next) =>
+                  attempt(async () => {
+                    setChanging(id)
+                    try {
+                      setStartup(await window.nexus.setStartupApp(id, next))
+                    } finally {
+                      setChanging(undefined)
+                    }
+                  })
+                }
+              />
+            </Row>
+          ))}
+        </Group>
+      )}
+      {startup && (
+        <p className="mt-2 text-[13px] text-dim">
+          Apps from the Microsoft Store are in{' '}
+          <button
+            className="text-accent underline-offset-2 hover:underline"
+            onClick={() => attempt(() => window.nexus.openLink('startup-settings'))}
+          >
+            Startup apps in Windows Settings
+          </button>
+          .
+        </p>
       )}
 
       <section className="mt-6">

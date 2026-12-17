@@ -19,6 +19,14 @@ _Avoid_: locked, system app
 A Program from a short, fixed list of apps that came with Windows and can be installed again from the Microsoft Store. The only Microsoft software NEXUS removes.
 _Avoid_: bloatware, junk
 
+**Startup app**:
+A Program that Windows starts when someone signs in. Turning it off only stops that, and it can always be turned on again.
+_Avoid_: autostart, startup item
+
+**Problem report**:
+Text that a person chooses to copy into an issue on GitHub: the versions of NEXUS, Windows and winget, and the log of the latest Queue, with the person's name taken out. NEXUS never sends it by itself.
+_Avoid_: crash report, telemetry
+
 **Broken program**:
 A Program that Windows still lists although its own uninstaller is gone. NEXUS can only take it off Windows' list, after saving a copy that puts it back.
 _Avoid_: ghost, orphan

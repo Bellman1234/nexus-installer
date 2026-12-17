@@ -10,6 +10,8 @@ export interface Readings {
   graphics: { name: string; date: string | null }[]
   /** Only NVIDIA's driver answers this without administrator permission. */
   temperature: { name: string; celsius: number } | null
+  /** Which graphics card each display is plugged into. Null when Windows could not say. */
+  cable: { desktop: boolean; displays: string[] } | null
 }
 
 // The numbers are places in Windows' DEVMODEW structure: its size, the width, the height and the refresh rate.
@@ -39,11 +41,24 @@ $graphics = @(try {
     @{ name = $card.Name; date = $(if ($card.DriverDate) { $card.DriverDate.ToUniversalTime().ToString('yyyy-MM-dd') }) }
   }
 } catch { })
+# PowerShell would pass $null as empty text, which Windows takes for a display's name.
+# The numbers are places in Windows' DISPLAY_DEVICEW structure: its size, the card's name and whether a display uses it.
+$cable = try {
+  $devices = Add-Type -PassThru -Namespace Nexus -Name Cards -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplayDevicesW(string device, int index, byte[] answer, int flags);'
+  $answer = New-Object byte[] 840
+  $answer[0] = 0x48; $answer[1] = 0x03
+  $plugged = @(for ($i = 0; $devices::EnumDisplayDevicesW([NullString]::Value, $i, $answer, 0); $i++) {
+    if ([BitConverter]::ToInt32($answer, 324) -band 1) { [Text.Encoding]::Unicode.GetString($answer, 68, 256).TrimEnd([char]0) }
+  })
+  # Portable cases, as Windows numbers them. A battery also gives a laptop away.
+  $portable = @(Get-CimInstance Win32_SystemEnclosure).ChassisTypes | Where-Object { $_ -in 8, 9, 10, 11, 12, 14, 30, 31, 32 }
+  @{ desktop = -not $portable -and -not (Get-CimInstance Win32_Battery); displays = $plugged }
+} catch { }
 $temperature = try {
   $answer = & "$env:SystemRoot\\System32\\nvidia-smi.exe" '--query-gpu=name,temperature.gpu' '--format=csv,noheader' | Select-Object -First 1
   if ($answer -match '^(.+), (\\d+)$') { @{ name = $Matches[1]; celsius = [int]$Matches[2] } }
 } catch { }
-ConvertTo-Json -Compress -Depth 3 -InputObject @{ displays = $displays; memory = $memory; graphics = $graphics; temperature = $temperature }
+ConvertTo-Json -Compress -Depth 3 -InputObject @{ displays = $displays; memory = $memory; graphics = $graphics; temperature = $temperature; cable = $cable }
 `
 
 /** Looks for what can slow games down. Changes nothing. */
@@ -54,10 +69,12 @@ export async function runCheckup(): Promise<CheckResult[]> {
 }
 
 const listed = new Intl.ListFormat('en')
+// Intel's own cards are called Arc A or B, while Arc alone is processor graphics.
+const separateCard = /nvidia|radeon(\(tm\))? (rx|pro)|arc(\(tm\))? [ab]\d/i
 const shortName = (card: string) => card.replace(/\((R|TM)\)/gi, '').replace(/^NVIDIA /i, '')
 
 /** Turns the readings into answers. Leaves out what is unknown, rather than guessing. */
-export function judge({ displays, memory, graphics, temperature }: Readings, now = new Date()): CheckResult[] {
+export function judge({ displays, memory, graphics, temperature, cable }: Readings, now = new Date()): CheckResult[] {
   const results: CheckResult[] = []
 
   // Windows may call 60 Hz 59, so one less is not slow. 0 and 1 mean that it does not know.
@@ -79,6 +96,22 @@ export function judge({ displays, memory, graphics, temperature }: Readings, now
       good: true,
       result: 'Full speed',
       detail: `${rates}, the most your ${screens.length > 1 ? 'displays' : 'display'} can show at this resolution`,
+    })
+  }
+
+  // Processor graphics on a desktop only matters when a separate card is there to be used instead.
+  const separate = graphics.find(({ name }) => separateCard.test(name))?.name
+  const onBoard = (name: string) => !separateCard.test(name) && /intel|amd|radeon/i.test(name)
+  const board = graphics.find(({ name }) => onBoard(name))?.name
+  if (cable?.desktop && separate && board && cable.displays.length > 0) {
+    const good = !cable.displays.some(onBoard)
+    results.push({
+      id: 'cable',
+      good,
+      result: good ? 'Graphics card' : 'Wrong port',
+      detail: good
+        ? `${cable.displays.length > 1 ? 'Your displays are' : 'Your display is'} plugged into the ${shortName(separate)}`
+        : `A display is plugged into the motherboard, which makes games slower. Move its cable to the ${shortName(separate)}.`,
     })
   }
 

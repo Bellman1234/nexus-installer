@@ -1,6 +1,7 @@
-import { CircleCheck, LoaderCircle, Moon, Sun } from 'lucide-react'
+import { Bug, CircleCheck, LoaderCircle, Moon, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { AppLogo, NexusMark } from '../components/Logos.tsx'
+import { ReportDialog } from '../components/ReportDialog.tsx'
 import { Group, Row, Toggle } from '../components/Rows.tsx'
 import { applicationById } from '../data/applications.ts'
 import { useNexus } from '../hooks/useNexus.tsx'
@@ -10,6 +11,7 @@ export function SettingsPage() {
   const { settings, saveSettings, winget, updates, installed, queue, attempt } = nexus
   const updateIds = Object.keys(updates ?? {})
   const [isNewest, setIsNewest] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [saved, setSaved] = useState<{ applications: number; others: number } | null>(null)
 
   return (
@@ -174,11 +176,17 @@ export function SettingsPage() {
             action={() => attempt(async () => setIsNewest(!(await nexus.findNexusUpdate())))}
           />
         </div>
+        <Row title="Report a problem" detail="Something went wrong? Send the NEXUS log to its developer on GitHub.">
+          <button className="btn" onClick={() => setReporting(true)}>
+            <Bug size={16} /> Report
+          </button>
+        </Row>
         <p className="py-4 text-[13px] leading-relaxed text-dim">
           Your Windows setup, simplified. Software names and logos belong to their owners. NEXUS is not affiliated with
           them and does not include their installers.
         </p>
       </Group>
+      {reporting && <ReportDialog onClose={() => setReporting(false)} />}
     </div>
   )
 }

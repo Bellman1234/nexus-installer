@@ -1,8 +1,9 @@
 import { mkdirSync } from 'node:fs'
+import os from 'node:os'
 import { access, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
 import { planFor } from '../src/data/applications.ts'
 import type { NexusUpdate, OpenedList, Program, QueueState, Settings, Snapshot } from '../src/types/index.ts'
 import { runCheckup } from './services/checkup.ts'
@@ -15,7 +16,9 @@ import {
 } from './services/programs.ts'
 import { Queue, resolveApplications } from './services/queue.ts'
 import { planShortcut } from './services/shortcut.ts'
+import { createReport, readNewestLog } from './services/report.ts'
 import { createList, readList } from './services/software-list.ts'
+import { listStartupApps, setStartupApp } from './services/startup.ts'
 import { createLog, loadStored, saveStored } from './services/storage.ts'
 import {
   cleanUpAfterUpdate, downloadUpdate, findUpdate, repository, swapAfterExit, type Release,
@@ -35,6 +38,7 @@ const links: Record<string, string> = {
   'winget-docs': 'https://learn.microsoft.com/windows/package-manager/winget/',
   'display-settings': 'ms-settings:display',
   'nexus-releases': `https://github.com/${repository}/releases/latest`,
+  'startup-settings': 'ms-settings:startupapps',
 }
 
 let win: BrowserWindow | null = null
@@ -283,6 +287,8 @@ function start() {
   handle('nexus:run-checkup', () => runCheckup())
   handle('nexus:list-windows-settings', () => listWindowsSettings())
   handle('nexus:set-windows-setting', (request) => setWindowsSetting(request))
+  handle('nexus:list-startup-apps', () => listStartupApps())
+  handle('nexus:set-startup-app', (request) => setStartupApp(request))
   handle(
     'nexus:snapshot',
     (): Snapshot => ({
@@ -347,6 +353,24 @@ function start() {
     mkdirSync(stored.logDir, { recursive: true })
     const problem = await shell.openPath(stored.logDir)
     if (problem) throw new Error(problem)
+  })
+  /** The report the person last saw. Only this text is ever copied. */
+  let report = ''
+  handle('nexus:create-report', async () => {
+    const [winget, log] = await Promise.all([wingetVersion(), readNewestLog(stored.logDir)])
+    report = createReport({
+      nexus: app.getVersion(), windows: os.release(), winget, log, user: os.userInfo().username, pc: os.hostname(),
+    })
+    return report
+  })
+  handle('nexus:send-report', async () => {
+    if (!report) throw new Error('There is no report to send')
+    clipboard.writeText(report)
+    const issue = new URL(`https://github.com/${repository}/issues/new`)
+    issue.searchParams.set('labels', 'bug')
+    issue.searchParams.set('title', `Problem in NEXUS ${app.getVersion()}`)
+    issue.searchParams.set('body', 'Paste the report from NEXUS here, then say what you were doing when it went wrong.\n\n')
+    await shell.openExternal(issue.href)
   })
   handle('nexus:open-link', (link) => {
     if (typeof link === 'string' && Object.hasOwn(links, link)) return shell.openExternal(links[link])

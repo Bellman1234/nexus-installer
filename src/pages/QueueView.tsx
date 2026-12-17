@@ -1,9 +1,10 @@
-import { CircleCheck, CircleMinus, CircleX, Clock, LoaderCircle, RotateCcw, ScrollText, Trash2 } from 'lucide-react'
+import { Bug, CircleCheck, CircleMinus, CircleX, Clock, LoaderCircle, RotateCcw, ScrollText, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Checkbox } from '../components/Checkbox.tsx'
 import { Dialog } from '../components/Dialog.tsx'
 import { AppLogo, ProgramIcon } from '../components/Logos.tsx'
 import { ProgressBar } from '../components/ProgressBar.tsx'
+import { ReportDialog } from '../components/ReportDialog.tsx'
 import { useNexus } from '../hooks/useNexus.tsx'
 import type { ItemStatus, QueueItem } from '../types/index.ts'
 
@@ -12,6 +13,7 @@ export function QueueView() {
   const { queue, go, install, uninstall, attempt, starting } = useNexus()
   const installing = queue.kind === 'install'
   const [showLogs, setShowLogs] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const count = (status: ItemStatus) => queue.items.filter((item) => item.status === status).length
   const success = count('success')
   const failed = count('failed')
@@ -59,6 +61,11 @@ export function QueueView() {
           ) : (
             <>
               {failed > 0 && (
+                <button className="btn" onClick={() => setReporting(true)}>
+                  <Bug size={16} /> Report a Problem
+                </button>
+              )}
+              {failed > 0 && (
                 <button
                   className="btn"
                   disabled={starting}
@@ -87,6 +94,7 @@ export function QueueView() {
         ))}
       </ul>
       {!queue.running && !installing && success > 0 && <Leftovers />}
+      {reporting && <ReportDialog onClose={() => setReporting(false)} />}
     </div>
   )
 }
