@@ -2,6 +2,10 @@
 
 NEXUS shows the list for a version in its update window, so write it for the people who use it.
 
+## 1.7.1
+
+- Fixed: Windows Cleanup showed no apps that start with Windows on PCs without a Startup folder.
+
 ## 1.7.0
 
 - Report a problem: after something fails, or from Settings, NEXUS shows a report you can copy into an issue on GitHub. You see all of it first, your user name is taken out, and you send it yourself.

@@ -53,6 +53,8 @@ $list = @(
     }
   }
   foreach ($folder in @(@{ everyone = $false; dir = [Environment]::GetFolderPath('Startup') }, @{ everyone = $true; dir = [Environment]::GetFolderPath('CommonStartup') })) {
+    # Windows gives no path at all for a Startup folder that does not exist.
+    if (-not $folder.dir) { continue }
     foreach ($item in Get-ChildItem -LiteralPath $folder.dir -File -ErrorAction SilentlyContinue) {
       if ($item.Name -eq 'desktop.ini') { continue }
       $file = if ($item.Extension -eq '.lnk') { $shell.CreateShortcut($item.FullName).TargetPath } else { $item.FullName }

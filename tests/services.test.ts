@@ -10,7 +10,7 @@ import { judge, type Readings } from '../electron/services/checkup.ts'
 import { addFromPrograms, matchInstalled } from '../electron/services/detection.ts'
 import { matchDevices } from '../electron/services/devices.ts'
 import { createReport, hidePerson } from '../electron/services/report.ts'
-import { describeStartup, isProtectedStartup, setStartupApp, switchValue, type StartupEntry } from '../electron/services/startup.ts'
+import { describeStartup, isProtectedStartup, listStartupApps, setStartupApp, switchValue, type StartupEntry } from '../electron/services/startup.ts'
 import {
   downloadUrl, explainExitCode, installApplication, installArgs, isOfficial, parseInstaller, saveDownload, watchDownload,
 } from '../electron/services/installer.ts'
@@ -635,5 +635,18 @@ test('startup apps show what Windows says, hide what the PC needs, and refuse un
   assert.equal(Buffer.from(off.slice(4)).readBigUInt64LE(), (BigInt(Date.parse('2026-12-17T00:00:00Z')) + 11644473600000n) * 10000n)
   for (const request of [null, {}, { id: 'you|Run|No such app', on: false }]) {
     await assert.rejects(setStartupApp(request), /no longer starts/)
+  }
+})
+
+test('startup apps are listed even when a Startup folder is missing', async () => {
+  // Windows names no folder at all when it does not exist, as for this made-up user.
+  const home = mkdtempSync(path.join(os.tmpdir(), 'nexus-home-'))
+  const before = { USERPROFILE: process.env.USERPROFILE, APPDATA: process.env.APPDATA }
+  Object.assign(process.env, { USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming') })
+  try {
+    assert.ok(Array.isArray(await listStartupApps()))
+  } finally {
+    Object.assign(process.env, before)
+    rmSync(home, { recursive: true, force: true })
   }
 })
